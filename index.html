@@ -26,6 +26,7 @@ html[data-theme=dark]{color-scheme:dark;
  --btnbg:#FFD43B;--btnfg:#121212;--t-inc:#173628;--t-exp:#3A211F}
 html[data-view=debt]{--sec:#FF9F8F}
 html[data-view=trade]{--sec:#86E3B4}
+html[data-view=plan]{--sec:#9ED7FF}
 .pc{display:block;font-size:12px;font-weight:600;opacity:.85}
 .item .a{text-align:right}
 
@@ -34,7 +35,7 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 body{font:16px/1.4 var(--ui);background:var(--page);color:var(--text);-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
 main{position:fixed;top:0;left:0;right:0;bottom:calc(var(--navh) + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 28px}
 .inc{color:var(--inc)}.exp{color:var(--exp)}
-.hide{display:none}
+.hide{display:none!important}
 .title{font:700 30px/1.1 var(--num);letter-spacing:-.4px;margin:8px 4px 18px}
 .head{font:700 19px/1.2 var(--num);margin:26px 4px 10px}
 .hero{position:relative;background:var(--hero);color:var(--on-hero);border-radius:var(--r);padding:20px 22px 22px;margin-bottom:14px}
@@ -142,6 +143,16 @@ section.inL{animation:inL .22s ease-out}
 .chip.on{background:var(--text);color:var(--card)}
 #accList .item{padding-right:16px}
 .sheet input.hide{display:none}
+.pbar{height:10px;border-radius:5px;background:var(--track);overflow:hidden;margin:10px 0 8px}
+.pbar i{display:block;height:100%;border-radius:5px;background:var(--inc)}
+.gcard{padding:16px;margin-bottom:10px;cursor:pointer}
+.gcard .gh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-weight:800;font-size:17px}
+.gcard .gs{color:var(--hint);font-size:13px;margin-top:2px}
+.gcard .gb{margin-top:10px;border:0;background:var(--page);color:var(--text);font:700 14px var(--ui);padding:9px 14px;border-radius:14px}
+#dynChart svg{width:100%;height:auto;display:block;touch-action:pan-y}
+#dynTip{font-weight:800;font-size:17px;margin:2px 0 8px}
+#dynSum{color:var(--hint);font-size:13px;margin-bottom:4px}
+.chips.row{margin:0 0 10px}
 #accList{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #accList .item{position:relative;transition:transform .16s}
 #accList .item.drag{transition:none;z-index:5;background:var(--card);box-shadow:0 10px 28px rgba(0,0,0,.22);border-radius:var(--ri);transform-origin:center}
@@ -166,7 +177,7 @@ html[data-theme=dark] nav{background:#2A2A2E}
 nav button{flex:1 1 0;min-width:0;height:50px;border-radius:25px;gap:7px;color:#9A9CA3;transition:flex-grow .25s ease,background-color .2s}
 nav button span{display:none;white-space:nowrap;font-weight:800}
 nav svg{width:23px;height:23px;stroke-width:1.9}
-nav button.on{flex-grow:2.7;background:var(--sec);color:#121212}
+nav button.on{flex-grow:3.7;background:var(--sec);color:#121212;gap:5px;font-size:13.5px}
 nav button.on span{display:inline}
 
 </style>
@@ -190,10 +201,12 @@ nav button.on span{display:inline}
    <div class="line" id="dbox"><span>Долги</span><b class="exp" id="sDebt"></b></div>
   </div>
   <div class="head">Новая запись</div>
-  <div class="seg" id="type"><button class="e on" data-t="e">Расход</button><button class="i" data-t="i">Доход</button></div>
+  <div class="seg" id="type"><button class="e on" data-t="e">Расход</button><button class="i" data-t="i">Доход</button><button data-t="t">Перевод</button></div>
   <div class="group fields">
    <div class="chips" id="acChips"></div>
    <input id="amt" type="text" inputmode="decimal" placeholder="Сумма, ₽">
+   <p class="hint hide" id="toLbl" style="margin:10px 16px 0">Откуда — счёт выше. Куда:</p>
+   <div class="chips hide" id="toChips"></div>
    <input id="cat" placeholder="Категория, например: кафе" autocomplete="off">
    <div class="chips" id="chips"></div>
    <input id="date" type="date">
@@ -229,6 +242,10 @@ nav button.on span{display:inline}
    <div class="line"><span>Долги</span><b class="exp" id="stDebt"></b></div>
    <div class="line"><span>Баланс с учётом долгов</span><b id="stNet"></b></div>
   </div>
+  <div class="head">Динамика баланса</div>
+  <div class="chips row" id="dynR"></div>
+  <div class="chips row" id="dynA"></div>
+  <div class="card" id="dynChart"></div>
   <div class="head">По месяцам</div>
   <p class="hint">Остаток каждого месяца автоматически переходит в следующий.</p>
   <div class="group">
@@ -241,6 +258,21 @@ nav button.on span{display:inline}
   <div class="card pie" id="pieE"></div>
   <div class="head">Доходы</div>
   <div class="card pie" id="pieI"></div>
+ </section>
+
+ <section id="v-plan" class="hide">
+  <div class="hero">
+   <div class="cap">Регулярные платежи в месяц</div>
+   <div class="bal" id="plNet"></div>
+   <div class="sub" id="plSub"></div>
+  </div>
+  <div class="head">Регулярные платежи</div>
+  <div class="group" id="recList"></div>
+  <button class="sec" id="recAdd" style="width:100%;margin:10px 0 6px">+ Добавить регулярный платёж</button>
+  <p class="hint">Записи создаются сами в нужный день каждого месяца.</p>
+  <div class="head">Цели накоплений</div>
+  <div id="goalList"></div>
+  <button class="sec" id="goalAdd" style="width:100%;margin-top:4px">+ Новая цель</button>
  </section>
 
  <section id="v-debt" class="hide">
@@ -319,6 +351,7 @@ nav button.on span{display:inline}
  <button class="on" data-v="home" aria-label="Главная"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Главная</span></button>
  <button data-v="hist" aria-label="История"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>История</span></button>
  <button data-v="stat" aria-label="Статистика"><svg viewBox="0 0 24 24"><path d="M12 3v9h9"/><path d="M20.5 15A9 9 0 1 1 9 3.5"/></svg><span>Статистика</span></button>
+ <button data-v="plan" aria-label="Планы"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Планы</span></button>
  <button data-v="debt" aria-label="Долги"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 15h2"/></svg><span>Долги</span></button>
  <button data-v="trade" aria-label="Трейдинг"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 8-9"/><path d="M15 5h5v5"/></svg><span>Трейдинг</span></button>
 </nav>
@@ -382,6 +415,44 @@ nav button.on span{display:inline}
  </div>
 </div></div>
 
+<div class="modal" id="rcModal"><div class="sheet">
+ <h2 id="rcTitle" style="margin:0 0 12px">Регулярный платёж</h2>
+ <div class="seg" id="rcType"><button class="e on" data-t="e">Расход</button><button class="i" data-t="i">Доход</button></div>
+ <input id="rcAmt" type="text" inputmode="decimal" placeholder="Сумма, ₽">
+ <input id="rcCat" placeholder="Категория, например: аренда" autocomplete="off">
+ <input id="rcDay" type="text" inputmode="numeric" placeholder="Число месяца (1–31)">
+ <div class="chips" id="rcAc"></div>
+ <div class="acts">
+  <button class="sec danger hide" id="rcDel">Удалить</button>
+  <button class="sec" id="rcCancel">Отмена</button>
+  <button class="main" id="rcSave">Сохранить</button>
+ </div>
+</div></div>
+
+<div class="modal" id="glModal"><div class="sheet">
+ <h2 id="glTitle" style="margin:0 0 12px">Цель накоплений</h2>
+ <input id="glName" placeholder="Название, например: отпуск" autocomplete="off">
+ <input id="glTarget" type="text" inputmode="decimal" placeholder="Сколько нужно, ₽">
+ <input id="glDate" type="date">
+ <p style="color:var(--hint);font-size:13px;margin:0 0 8px">Откуда считать прогресс:</p>
+ <div class="chips" id="glAcc"></div>
+ <div class="acts">
+  <button class="sec danger hide" id="glDel">Удалить</button>
+  <button class="sec" id="glCancel">Отмена</button>
+  <button class="main" id="glSave">Сохранить</button>
+ </div>
+</div></div>
+
+<div class="modal" id="gcModal"><div class="sheet">
+ <h2 id="gcTitle" style="margin:0 0 12px">Накопления</h2>
+ <input id="gcAmt" type="text" inputmode="decimal" placeholder="Сумма, ₽">
+ <div class="acts">
+  <button class="sec" id="gcCancel">Отмена</button>
+  <button class="sec" id="gcSub">Снять</button>
+  <button class="main" id="gcAdd">Внести</button>
+ </div>
+</div></div>
+
 <div class="modal" id="cfModal"><div class="sheet">
  <h2 style="margin:0 0 14px" id="cfTitle">Удалить запись?</h2>
  <div class="acts">
@@ -427,7 +498,7 @@ const av = name => {
 };
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-let data = { tx: [], open: {}, debts: [], trades: [], tflows: [], tr: { start: null, ops: [] }, accounts: [] };
+let data = { tx: [], open: {}, debts: [], trades: [], tflows: [], tr: { start: null, ops: [] }, accounts: [], rec: [], goals: [] };
 let type = 'e';
 
 /* ---------- Хранилище: Telegram CloudStorage (синхронизация между устройствами), запасной вариант localStorage ----------
@@ -443,6 +514,8 @@ function parseData(raw){
   if (!data.tflows) data.tflows = [];
   if (!data.tr || !Array.isArray(data.tr.ops)) data.tr = { start: null, ops: [] };
   if (!Array.isArray(data.accounts)) data.accounts = [];
+  if (!Array.isArray(data.rec)) data.rec = [];
+  if (!Array.isArray(data.goals)) data.goals = [];
   data.accounts.forEach(a => {
     if (a.ton && !a.addr) { a.addr = a.ton; a.coin = 'TON'; }
     delete a.ton;
@@ -510,7 +583,7 @@ function save(){
 /* ---------- Расчёты ---------- */
 function sums(list){
   let i = 0, e = 0;
-  list.forEach(t => t.t === 'i' ? i += t.a : e += t.a);
+  list.forEach(t => { if (t.t === 'i') i += t.a; else if (t.t === 'e') e += t.a; });
   return { i, e };
 }
 function monthTx(k){ return data.tx.filter(t => mkey(t.d) === k); }
@@ -522,7 +595,11 @@ function accBal(acc, k, incl){
   if (k < acc.k) return null;
   if (acc.addr) return (incl && k >= mkey(today())) ? (acc.live ? acc.live.rub : acc.a) : null; // живой баланс кошелька известен только на сегодня
   let bal = acc.a;
-  data.tx.forEach(t => { if (acOf(t) !== acc.id) return; const m = mkey(t.d); if (m >= acc.k && (incl ? m <= k : m < k)) bal += t.t === 'i' ? t.a : -t.a; });
+  data.tx.forEach(t => {
+    const m = mkey(t.d); if (m < acc.k || (incl ? m > k : m >= k)) return;
+    if (t.t === 't') { if (acOf(t) === acc.id) bal -= t.a; if (t.to === acc.id) bal += t.a; }
+    else if (acOf(t) === acc.id) bal += t.t === 'i' ? t.a : -t.a;
+  });
   return bal;
 }
 function totalAt(k, incl){
@@ -638,7 +715,7 @@ $('openSave').onclick = () => {
 };
 $('openDel').onclick = () => {
   const id = accEditId;
-  if (data.tx.some(t => acOf(t) === id)) { $('mText').textContent = 'Нельзя удалить: у счёта есть записи. Сначала удалите их или перенесите на другой счёт.'; return; }
+  if (data.tx.some(t => acOf(t) === id || t.to === id) || data.rec.some(r => r.ac === id)) { $('mText').textContent = 'Нельзя удалить: у счёта есть записи, переводы или регулярные платежи. Сначала удалите их или перенесите на другой счёт.'; return; }
   $('modal').classList.remove('show');
   askDelete(() => { data.accounts = data.accounts.filter(x => x.id !== id); if (curAc === id) curAc = null; save(); render(); }, 'Удалить счёт?');
 };
@@ -707,7 +784,7 @@ function accChips(box, sel){
   const man = data.accounts.filter(a => !a.addr);
   box.innerHTML = man.length > 1 ? man.map(a => { const c = accColor(a), on = a.id === sel; return `<button class="chip" data-aid="${a.id}" style="${on ? 'background:' + c + ';color:' + textOn(c) : 'box-shadow:inset 0 0 0 2px ' + c}">${esc(a.name)}</button>`; }).join('') : '';
 }
-$('acChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { curAc = +b.dataset.aid; accChips($('acChips'), curAc); } };
+$('acChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { curAc = +b.dataset.aid; accChips($('acChips'), curAc); renderTo(); } };
 $('eAcChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { editAc = +b.dataset.aid; accChips($('eAcChips'), editAc); } };
 
 /* ---------- Добавление записи ---------- */
@@ -715,24 +792,39 @@ $('type').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   type = b.dataset.t;
   [...$('type').children].forEach(x => x.classList.toggle('on', x === b));
-  renderChips();
+  renderChips(); renderTo();
 };
 $('save').onclick = () => {
   const a = num($('amt').value);
   const c = $('cat').value.trim();
   if (!(a > 0)) { $('amt').focus(); return; }
-  if (!c) { $('cat').focus(); return; }
+  if (!c && type !== 't') { $('cat').focus(); return; }
   const d = $('date').value || today();
   if (!data.accounts.length) return;
   const manual = data.accounts.filter(x => !x.addr);
   if (!manual.length) { alert('Добавьте обычный счёт: к кошельку с автообновлением записи не привязываются.'); return; }
   if (!manual.some(x => x.id === curAc)) curAc = manual[0].id;
-  data.tx.push({ id: Date.now(), t: type, a, c, d, ac: curAc });
+  if (type === 't') {
+    if (curTo == null || curTo === curAc) { const m = 'Для перевода нужно минимум два счёта.'; tg.showAlert ? tg.showAlert(m) : alert(m); return; }
+    data.tx.push({ id: Date.now(), t: 't', a, c: 'Перевод', d, ac: curAc, to: curTo });
+  } else data.tx.push({ id: Date.now(), t: type, a, c, d, ac: curAc });
   save();
   $('amt').value = ''; $('cat').value = ''; $('date').value = today();
   if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
   render();
 };
+let curTo = null;
+const chipHTML = (a, on, attr) => { const c = accColor(a); return `<button class="chip" ${attr}="${a.id}" style="${on ? 'background:' + c + ';color:' + textOn(c) : 'box-shadow:inset 0 0 0 2px ' + c}">${esc(a.name)}</button>`; };
+function renderTo(){
+  const on = type === 't';
+  $('cat').classList.toggle('hide', on); $('chips').classList.toggle('hide', on);
+  $('toLbl').classList.toggle('hide', !on); $('toChips').classList.toggle('hide', !on);
+  if (!on) return;
+  const opts = data.accounts.filter(a => a.id !== curAc);
+  if (!opts.some(a => a.id === curTo)) curTo = opts.length ? opts[0].id : null;
+  $('toChips').innerHTML = opts.length ? opts.map(a => chipHTML(a, a.id === curTo, 'data-aid')).join('') : '<span class="hint" style="margin:0">Добавьте второй счёт</span>';
+}
+$('toChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { curTo = +b.dataset.aid; renderTo(); } };
 function renderChips(){
   const count = {};
   data.tx.filter(t => t.t === type).forEach(t => count[t.c] = (count[t.c]||0) + 1);
@@ -743,6 +835,7 @@ $('chips').onclick = e => { if (e.target.classList.contains('chip')) $('cat').va
 
 /* ---------- Списки ---------- */
 function itemHTML(t){
+  if (t.t === 't') return `<div class="item" data-id="${t.id}"><i class="av" style="background:var(--track);color:var(--text)">⇄</i><div class="n">Перевод<span>${t.d.split('-').reverse().join('.')} · ${esc(acName(acOf(t)))} → ${esc(acName(t.to))}</span></div><div class="a">${fmt(t.a)}</div><button class="del" data-id="${t.id}" aria-label="Удалить">×</button></div>`;
   const sign = t.t === 'i' ? '+' : '−';
   return `<div class="item" data-id="${t.id}">${av(t.c)}<div class="n">${esc(t.c)}<span>${t.d.split('-').reverse().join('.')}${data.accounts.length > 1 ? ' · <i class="dot" style="background:' + accColor(accById(acOf(t)) || {}) + '"></i>' + esc(acName(acOf(t))) : ''}</span></div>
   <div class="a ${t.t === 'i' ? 'inc' : 'exp'}">${sign}${fmt(t.a)}</div>
@@ -781,7 +874,9 @@ function setEditType(t){
 function openEdit(id){
   const t = data.tx.find(x => x.id === id); if (!t) return;
   editId = id;
-  setEditType(t.t);
+  const tr = t.t === 't';
+  ['eType', 'eCat', 'eAcChips'].forEach(x => $(x).classList.toggle('hide', tr));
+  if (!tr) setEditType(t.t);
   editAc = acOf(t); accChips($('eAcChips'), editAc);
   $('eAmt').value = t.a; $('eCat').value = t.c; $('eDate').value = t.d;
   $('editModal').classList.add('show');
@@ -793,8 +888,9 @@ $('editModal').onclick = e => { if (e.target === $('editModal')) closeEdit(); };
 $('eSave').onclick = () => {
   const a = num($('eAmt').value), c = $('eCat').value.trim();
   if (!(a > 0)) { $('eAmt').focus(); return; }
-  if (!c) { $('eCat').focus(); return; }
   const t = data.tx.find(x => x.id === editId); if (!t) return closeEdit();
+  if (t.t === 't') { t.a = a; t.d = $('eDate').value || t.d; save(); closeEdit(); render(); return; }
+  if (!c) { $('eCat').focus(); return; }
   t.t = editType; t.a = a; t.c = c; if (editAc) t.ac = editAc; t.d = $('eDate').value || t.d;
   save(); closeEdit(); render();
 };
@@ -815,7 +911,7 @@ function renderHome(){
   $('accList').innerHTML = data.accounts.map((a, i) => { const v = accBal(a, ak, true); return `<div class="item" data-aid="${a.id}"><i class="av" style="background:${accColor(a)};color:${textOn(accColor(a))}">${esc(a.name.trim().charAt(0).toUpperCase())}</i><div class="n">${esc(a.name)}${a.addr ? '<span>' + (a.live ? fmtCoin(a.coin, a.live.amt) + ' · ' + new Date(a.live.t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : 'ждём баланс…') + (walErr ? ' · нет связи' : '') + '</span>' : ''}</div><div class="a ${v < 0 ? 'exp' : ''}">${v == null ? '—' : (v < 0 ? '−' : '') + fmt(Math.abs(v))}</div></div>`; }).join('');
   const manual = data.accounts.filter(x => !x.addr);
   if (!manual.some(x => x.id === curAc) && manual.length) curAc = manual[0].id;
-  accChips($('acChips'), curAc);
+  accChips($('acChips'), curAc); renderTo();
   const s = sums(monthTx(k));
   $('sInc').textContent = fmt(s.i); $('sExp').textContent = fmt(s.e); setProf('sProf', s.i - s.e);
   const last = [...data.tx].sort((a,b) => b.d.localeCompare(a.d) || b.id - a.id).slice(0,5);
@@ -873,6 +969,7 @@ function renderStat(){
   $('cMonth').textContent = MONTHS[cm-1] + ' ' + cy;
   $('pieE').innerHTML = pieHTML('e', chartMonth);
   $('pieI').innerHTML = pieHTML('i', chartMonth);
+  renderDyn();
 }
 
 /* ---------- Круговые диаграммы ---------- */
@@ -1118,8 +1215,181 @@ $('tpSave').onclick = () => {
 };
 $('tpDel').onclick = () => { const id = trEditId; askDelete(() => { deleteTrOp(id); closeTrEdit(); }, 'Удалить операцию?'); };
 
+/* ---------- Регулярные платежи ---------- */
+function applyRecurring(){
+  const now = today(), nowK = mkey(now); let ch = false;
+  data.rec.forEach(r => {
+    if (!data.accounts.some(a => a.id === r.ac)) return;
+    let k = nextKey(r.last), guard = 0;
+    while (k <= nowK && guard++ < 600) {
+      const [y, m] = k.split('-').map(Number), dim = new Date(y, m, 0).getDate();
+      const d = k + '-' + String(Math.min(r.day, dim)).padStart(2, '0');
+      if (d > now) break;
+      const key = r.id + '|' + k;
+      if (!data.tx.some(t => t.rk === key)) data.tx.push({ id: Date.now() + Math.floor(Math.random() * 100000), t: r.t, a: r.a, c: r.c, d, ac: r.ac, rk: key });
+      r.last = k; ch = true; k = nextKey(k);
+    }
+  });
+  if (ch) save();
+}
+let rcEditId = null, rcKind = 'e', rcAcSel = null;
+function rcOpen(id){
+  const r = id ? data.rec.find(x => x.id === id) : null;
+  rcEditId = id || null;
+  const manual = data.accounts.filter(a => !a.addr);
+  if (!manual.length) { const m = 'Сначала добавьте обычный счёт.'; tg.showAlert ? tg.showAlert(m) : alert(m); return; }
+  rcKind = r ? r.t : 'e'; setSeg($('rcType'), rcKind);
+  rcAcSel = r && manual.some(a => a.id === r.ac) ? r.ac : (manual.some(a => a.id === curAc) ? curAc : manual[0].id);
+  $('rcAmt').value = r ? String(r.a).replace('.', ',') : ''; $('rcCat').value = r ? r.c : ''; $('rcDay').value = r ? r.day : String(+today().slice(8));
+  $('rcTitle').textContent = r ? 'Регулярный платёж' : 'Новый регулярный платёж';
+  $('rcDel').classList.toggle('hide', !r);
+  rcChips(); $('rcModal').classList.add('show');
+}
+function rcChips(){ $('rcAc').innerHTML = data.accounts.filter(a => !a.addr).map(a => chipHTML(a, a.id === rcAcSel, 'data-aid')).join(''); }
+$('rcAc').onclick = e => { const b = e.target.closest('.chip'); if (b) { rcAcSel = +b.dataset.aid; rcChips(); } };
+$('rcType').onclick = e => { const b = e.target.closest('button'); if (b) { rcKind = b.dataset.t; setSeg($('rcType'), rcKind); } };
+$('recAdd').onclick = () => rcOpen(null);
+$('rcCancel').onclick = () => $('rcModal').classList.remove('show');
+$('rcSave').onclick = () => {
+  const a = num($('rcAmt').value), c = $('rcCat').value.trim(), day = parseInt($('rcDay').value, 10);
+  if (!(a > 0)) { $('rcAmt').focus(); return; }
+  if (!c) { $('rcCat').focus(); return; }
+  if (!(day >= 1 && day <= 31)) { $('rcDay').focus(); return; }
+  const nowK = mkey(today()), todayD = +today().slice(8);
+  let r = rcEditId && data.rec.find(x => x.id === rcEditId);
+  if (r) { r.t = rcKind; r.a = a; r.c = c; r.day = day; r.ac = rcAcSel; }
+  else data.rec.push({ id: Date.now(), t: rcKind, a, c, day, ac: rcAcSel, last: day <= todayD ? nowK : prevKey(nowK) });
+  save(); $('rcModal').classList.remove('show'); render();
+};
+$('rcDel').onclick = () => { const id = rcEditId; $('rcModal').classList.remove('show'); askDelete(() => { data.rec = data.rec.filter(x => x.id !== id); save(); render(); }, 'Удалить регулярный платёж? Уже созданные записи останутся.'); };
+$('recList').onclick = e => { const row = e.target.closest('.item'); if (row) rcOpen(+row.dataset.rid); };
+
+/* ---------- Цели накоплений ---------- */
+let glEditId = null, glAccSel = '', gcId = null;
+const goalSaved = g => { const a = g.acc && accById(g.acc); return a ? (accBal(a, mkey(today()), true) || 0) : (g.saved || 0); };
+function glChips(){
+  $('glAcc').innerHTML = `<button class="chip${glAccSel === '' ? ' on' : ''}" data-aid="">Вручную</button>` + data.accounts.map(a => chipHTML(a, a.id === glAccSel, 'data-aid')).join('');
+}
+$('glAcc').onclick = e => { const b = e.target.closest('.chip'); if (b) { glAccSel = b.dataset.aid === '' ? '' : +b.dataset.aid; glChips(); } };
+function glOpen(id){
+  const g = id ? data.goals.find(x => x.id === id) : null; glEditId = id || null;
+  glAccSel = g && g.acc ? g.acc : '';
+  $('glName').value = g ? g.name : ''; $('glTarget').value = g ? String(g.target).replace('.', ',') : ''; $('glDate').value = g && g.date ? g.date : '';
+  $('glTitle').textContent = g ? 'Цель накоплений' : 'Новая цель'; $('glDel').classList.toggle('hide', !g);
+  glChips(); $('glModal').classList.add('show');
+}
+$('goalAdd').onclick = () => glOpen(null);
+$('glCancel').onclick = () => $('glModal').classList.remove('show');
+$('glSave').onclick = () => {
+  const name = $('glName').value.trim(), target = num($('glTarget').value);
+  if (!name) { $('glName').focus(); return; }
+  if (!(target > 0)) { $('glTarget').focus(); return; }
+  const g = glEditId && data.goals.find(x => x.id === glEditId);
+  const o = { name, target, date: $('glDate').value || '', acc: glAccSel || null };
+  if (g) Object.assign(g, o); else data.goals.push({ id: Date.now(), saved: 0, ...o });
+  save(); $('glModal').classList.remove('show'); render();
+};
+$('glDel').onclick = () => { const id = glEditId; $('glModal').classList.remove('show'); askDelete(() => { data.goals = data.goals.filter(x => x.id !== id); save(); render(); }, 'Удалить цель?'); };
+$('goalList').onclick = e => {
+  const add = e.target.closest('.gb');
+  if (add) { gcId = +add.dataset.gid; const g = data.goals.find(x => x.id === gcId); $('gcTitle').textContent = g.name + ': ' + fmt(g.saved || 0); $('gcAmt').value = ''; $('gcModal').classList.add('show'); return; }
+  const c = e.target.closest('.gcard'); if (c) glOpen(+c.dataset.gid);
+};
+$('gcCancel').onclick = () => $('gcModal').classList.remove('show');
+function gcApply(sign){
+  const a = num($('gcAmt').value), g = data.goals.find(x => x.id === gcId);
+  if (!(a > 0)) { $('gcAmt').focus(); return; } if (!g) return;
+  g.saved = Math.max(0, Math.round(((g.saved || 0) + sign * a) * 100) / 100);
+  save(); $('gcModal').classList.remove('show'); render();
+}
+$('gcAdd').onclick = () => gcApply(1); $('gcSub').onclick = () => gcApply(-1);
+
+function renderPlans(){
+  const inc = data.rec.filter(r => r.t === 'i').reduce((s, r) => s + r.a, 0), exp = data.rec.filter(r => r.t === 'e').reduce((s, r) => s + r.a, 0), n = inc - exp;
+  $('plNet').textContent = (n < 0 ? '−' : n > 0 ? '+' : '') + fmt(Math.abs(n));
+  $('plSub').textContent = 'Доходы ' + fmt(inc) + ' · Расходы ' + fmt(exp);
+  const now = today(), nowK = mkey(now);
+  $('recList').innerHTML = data.rec.length ? data.rec.map(r => {
+    const [y, m] = nextKey(r.last).split('-').map(Number), dim = new Date(y, m, 0).getDate();
+    const nd = String(Math.min(r.day, dim)).padStart(2, '0') + '.' + String(m).padStart(2, '0');
+    return `<div class="item" data-rid="${r.id}">${av(r.c)}<div class="n">${esc(r.c)}<span>каждое ${r.day}-е · ближайший ${nd}${data.accounts.length > 1 ? ' · ' + esc(acName(r.ac)) : ''}</span></div><div class="a ${r.t === 'i' ? 'inc' : 'exp'}">${r.t === 'i' ? '+' : '−'}${fmt(r.a)}</div></div>`;
+  }).join('') : '<div class="empty">Регулярных платежей нет</div>';
+  $('goalList').innerHTML = data.goals.length ? data.goals.map(g => {
+    const have = goalSaved(g), left = Math.max(0, g.target - have), pc = Math.min(100, Math.round(have / g.target * 100));
+    let note = left <= 0 ? 'Цель достигнута' : 'Осталось ' + fmt(left);
+    if (g.date && left > 0) {
+      const days = Math.ceil((new Date(g.date + 'T00:00:00') - new Date(now + 'T00:00:00')) / 86400000);
+      if (days <= 0) note += ' · срок прошёл';
+      else note += ' · до ' + g.date.split('-').reverse().join('.') + ': ' + fmt(Math.ceil(left / Math.max(1, days / 30.44))) + ' в месяц';
+    }
+    const src = g.acc && accById(g.acc) ? 'Счёт: ' + esc(accById(g.acc).name) : '';
+    return `<div class="card gcard" data-gid="${g.id}"><div class="gh"><span>${esc(g.name)}</span><span>${pc}%</span></div><div class="pbar"><i style="width:${pc}%"></i></div><div class="gs">${fmt(have)} из ${fmt(g.target)}</div><div class="gs">${note}${src ? ' · ' + src : ''}</div>${g.acc && accById(g.acc) ? '' : `<button class="gb" data-gid="${g.id}">Внести / снять</button>`}</div>`;
+  }).join('') : '<div class="empty">Целей пока нет</div>';
+}
+
+/* ---------- Динамика баланса ---------- */
+let dynDays = 30, dynAcc = 0;
+function accEvents(acc){
+  const ev = [];
+  data.tx.forEach(t => {
+    if (mkey(t.d) < acc.k) return;
+    if (t.t === 't') { if (acOf(t) === acc.id) ev.push([t.d, -t.a]); if (t.to === acc.id) ev.push([t.d, t.a]); }
+    else if (acOf(t) === acc.id) ev.push([t.d, t.t === 'i' ? t.a : -t.a]);
+  });
+  return ev.sort((x, y) => x[0].localeCompare(y[0]));
+}
+function dynSeries(accs, days){
+  const end = new Date(today() + 'T00:00:00'), pts = [];
+  const per = accs.map(a => ({ ev: a.addr ? [] : accEvents(a), i: 0, v: a.addr ? (a.live ? a.live.rub : a.a) : a.a }));
+  for (let n = days - 1; n >= 0; n--) {
+    const dt = new Date(end); dt.setDate(dt.getDate() - n); const ds = iso(dt); let sum = 0;
+    per.forEach(p => { while (p.i < p.ev.length && p.ev[p.i][0] <= ds) { p.v += p.ev[p.i][1]; p.i++; } sum += p.v; });
+    pts.push({ d: ds, v: sum });
+  }
+  return pts;
+}
+const dd = d => d.split('-').reverse().slice(0, 2).join('.');
+const money = v => (v < 0 ? '−' : '') + fmt(Math.abs(v));
+function renderDyn(){
+  $('dynR').innerHTML = [[30, '30 дней'], [90, '90 дней'], [365, 'Год']].map(([n, l]) => `<button class="chip${dynDays === n ? ' on' : ''}" data-r="${n}">${l}</button>`).join('');
+  $('dynA').innerHTML = data.accounts.length > 1 ? `<button class="chip${dynAcc === 0 ? ' on' : ''}" data-aid="0">Все счета</button>` + data.accounts.map(a => chipHTML(a, a.id === dynAcc, 'data-aid')).join('') : '';
+  const accs = dynAcc ? data.accounts.filter(a => a.id === dynAcc) : data.accounts;
+  if (!accs.length) { $('dynChart').innerHTML = '<div class="empty">Добавьте счёт</div>'; return; }
+  const pts = dynSeries(accs, dynDays), n = pts.length;
+  const vs = pts.map(p => p.v); let mn = Math.min(...vs), mx = Math.max(...vs);
+  if (mx === mn) { mx += 1; mn -= 1; }
+  const W = 340, H = 150, L = 8, R = 8, T = 14, B = 22, iw = W - L - R, ih = H - T - B;
+  const X = i => L + iw * (n === 1 ? 1 : i / (n - 1)), Y = v => T + ih * (1 - (v - mn) / (mx - mn));
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(' ');
+  const col = dynAcc ? accColor(accs[0]) : 'var(--text)';
+  const first = pts[0].v, lastv = pts[n - 1].v, ch = lastv - first;
+  $('dynChart').innerHTML = `<div id="dynTip"></div><div id="dynSum"></div>
+  <svg id="dynSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="График баланса">
+   <path d="${line} L${X(n - 1).toFixed(1)} ${T + ih} L${X(0).toFixed(1)} ${T + ih} Z" fill="${col}" opacity=".12"/>
+   <path d="${line}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+   <line id="dynLn" x1="0" x2="0" y1="${T}" y2="${T + ih}" stroke="var(--hint)" stroke-width="1" stroke-dasharray="3 3" style="display:none"/>
+   <circle id="dynDot" r="4.5" fill="${col}" stroke="var(--card)" stroke-width="2" cx="${X(n - 1).toFixed(1)}" cy="${Y(lastv).toFixed(1)}"/>
+   <text x="${L}" y="${H - 6}" font-size="10" fill="var(--hint)">${dd(pts[0].d)}</text>
+   <text x="${W - R}" y="${H - 6}" font-size="10" fill="var(--hint)" text-anchor="end">${dd(pts[n - 1].d)}</text>
+   <text x="${L}" y="${T - 3}" font-size="10" fill="var(--hint)">${money(Math.max(...vs))}</text>
+  </svg>`;
+  const tip = i => { $('dynTip').textContent = money(pts[i].v); $('dynSum').textContent = pts[i].d.split('-').reverse().join('.') + (i === n - 1 ? ' · сегодня' : ''); };
+  tip(n - 1);
+  $('dynSum').textContent = 'За период: ' + sgn(Math.round(ch * 100) / 100) + (first ? ' (' + pct(ch / Math.abs(first) * 100) + ')' : '') + ' · коснитесь графика';
+  const svg = $('dynSvg');
+  const move = e => {
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W;
+    const i = Math.max(0, Math.min(n - 1, Math.round((x - L) / iw * (n - 1))));
+    tip(i); $('dynLn').style.display = ''; $('dynLn').setAttribute('x1', X(i)); $('dynLn').setAttribute('x2', X(i));
+    $('dynDot').setAttribute('cx', X(i)); $('dynDot').setAttribute('cy', Y(pts[i].v));
+  };
+  svg.addEventListener('pointerdown', move); svg.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') move(e); });
+}
+$('dynR').onclick = e => { const b = e.target.closest('.chip'); if (b) { dynDays = +b.dataset.r; renderDyn(); } };
+$('dynA').onclick = e => { const b = e.target.closest('.chip'); if (b) { dynAcc = +b.dataset.aid; renderDyn(); } };
+
 /* ---------- Навигация ---------- */
-const VIEWS = ['home', 'hist', 'stat', 'debt', 'trade'];
+const VIEWS = ['home', 'hist', 'stat', 'plan', 'debt', 'trade'];
 let curView = 'home';
 function goTo(v, dir){
   curView = v;
@@ -1166,7 +1436,7 @@ function fitBal(){
     el.style.fontSize = (n <= 9 ? 20 : n <= 11 ? 17 : n <= 13 ? 14 : 12) + 'px';
   });
 }
-function render(){ renderHome(); renderHist(); renderStat(); renderDebts(); renderTrade(); fitBal(); }
+function render(){ applyRecurring(); renderHome(); renderHist(); renderStat(); renderPlans(); renderDebts(); renderTrade(); fitBal(); }
 
 /* ---------- Старт ---------- */
 $('date').value = today();
