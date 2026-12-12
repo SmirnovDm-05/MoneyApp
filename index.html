@@ -141,6 +141,11 @@ section.inL{animation:inL .22s ease-out}
 .chip{font-weight:600}
 .chip.on{background:var(--text);color:var(--card)}
 #accList .item{padding-right:16px}
+.sheet input.hide{display:none}
+#accList{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#accList .item{position:relative;transition:transform .16s}
+#accList .item.drag{transition:none;z-index:5;background:var(--card);box-shadow:0 10px 28px rgba(0,0,0,.22);border-radius:var(--ri);transform-origin:center}
+#accList .item{cursor:pointer}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
 .sw{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
 .sw button{width:34px;height:34px;border-radius:50%;border:0;padding:0}
@@ -175,6 +180,7 @@ nav button.on span{display:inline}
    <button class="link add" id="editOpen">+ Добавить счёт</button>
   </div>
   <div class="group" id="accList"></div>
+  <button class="link" id="walRefresh" style="display:none;border:0;background:none;color:var(--hint);font:500 14px var(--ui);margin:-4px 4px 12px"></button>
   <div class="tiles">
    <div class="tile"><span>Доходы</span><b class="inc" id="sInc"></b></div>
    <div class="tile"><span>Расходы</span><b class="exp" id="sExp"></b></div>
@@ -322,6 +328,8 @@ nav button.on span{display:inline}
  <p id="mText"></p>
  <input id="openName" placeholder="Название, например: Сбербанк" autocomplete="off">
  <div class="sw" id="openColors"></div>
+ <div class="chips" id="openCoin"></div>
+ <input id="openTon" class="hide" autocomplete="off" autocapitalize="off" spellcheck="false">
  <input id="openAmt" type="text" inputmode="decimal" placeholder="Баланс, ₽">
  <div class="acts"><button class="sec danger hide" id="openDel">Удалить</button><button class="sec hide" id="openCancel">Отмена</button><button class="main" id="openSave">Сохранить</button></div>
 </div></div>
@@ -435,6 +443,11 @@ function parseData(raw){
   if (!data.tflows) data.tflows = [];
   if (!data.tr || !Array.isArray(data.tr.ops)) data.tr = { start: null, ops: [] };
   if (!Array.isArray(data.accounts)) data.accounts = [];
+  data.accounts.forEach(a => {
+    if (a.ton && !a.addr) { a.addr = a.ton; a.coin = 'TON'; }
+    delete a.ton;
+    if (a.live && a.live.ton != null && a.live.amt == null) a.live.amt = a.live.ton;
+  });
   // раньше баланс вводили каждый месяц; теперь он считается сам от самого первого введённого
   if (!data.start) {
     const ks = Object.keys(data.open || {}).sort();
@@ -442,6 +455,7 @@ function parseData(raw){
   }
   // раньше счёт был один: переносим стартовый баланс в первый счёт «Основной»
   if (!data.accounts.length && data.start) data.accounts.push({ id: 1, name: 'Основной', a: data.start.a, k: data.start.k });
+  if (data.accounts.length) data.tx.forEach(t => { if (!data.accounts.some(a => a.id === t.ac)) t.ac = data.accounts[0].id; });
 }
 function load(cb){
   if (!cloud) {
@@ -506,6 +520,7 @@ const acName = id => { const a = data.accounts.find(x => x.id === id); return a 
 // баланс счёта на начало месяца k (incl=false) или на конец (incl=true)
 function accBal(acc, k, incl){
   if (k < acc.k) return null;
+  if (acc.addr) return (incl && k >= mkey(today())) ? (acc.live ? acc.live.rub : acc.a) : null; // живой баланс кошелька известен только на сегодня
   let bal = acc.a;
   data.tx.forEach(t => { if (acOf(t) !== acc.id) return; const m = mkey(t.d); if (m >= acc.k && (incl ? m <= k : m < k)) bal += t.t === 'i' ? t.a : -t.a; });
   return bal;
@@ -530,8 +545,8 @@ function prevKey(k){
 }
 
 /* ---------- Счета (добавление, редактирование, удаление) ---------- */
-const SWATCH = ['#21A038','#EF3124','#FFDD2D','#2B5CE6','#8A3FFC','#FF8A1F','#14B8C4','#E0527E','#6B7280'];
-const BANKS = [[/сбер/i,'#21A038'],[/альфа/i,'#EF3124'],[/тинь|т-банк|t-bank/i,'#FFDD2D'],[/втб/i,'#2B5CE6'],[/райф/i,'#FFDD2D'],[/газпром/i,'#2B5CE6'],[/нал|кошел/i,'#6B7280']];
+const SWATCH = ['#21A038','#EF3124','#FFDD2D','#2B5CE6','#8A3FFC','#FF8A1F','#14B8C4','#E0527E','#2AABEE','#6B7280'];
+const BANKS = [[/сбер/i,'#21A038'],[/альфа/i,'#EF3124'],[/тинь|т-банк|t-bank/i,'#FFDD2D'],[/втб/i,'#2B5CE6'],[/райф/i,'#FFDD2D'],[/газпром/i,'#2B5CE6'],[/кошел|wallet|ton/i,'#2AABEE'],[/нал/i,'#6B7280']];
 const textOn = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299*r + 0.587*g + 0.114*b) > 170 ? '#141414' : '#fff'; };
 const accColor = a => a.color || SWATCH[Math.max(0, data.accounts.indexOf(a)) % SWATCH.length];
 const accById = id => data.accounts.find(x => x.id === id);
@@ -539,7 +554,53 @@ let accColorSel = SWATCH[0], colorTouched = false;
 function renderSwatches(){ $('openColors').innerHTML = SWATCH.map(c => `<button data-c="${c}" style="background:${c}" class="${c === accColorSel ? 'on' : ''}" aria-label="Цвет"></button>`).join(''); }
 $('openColors').onclick = e => { const b = e.target.closest('button'); if (b) { accColorSel = b.dataset.c; colorTouched = true; renderSwatches(); } };
 $('openName').oninput = () => { if (colorTouched) return; const h = BANKS.find(x => x[0].test($('openName').value)); if (h) { accColorSel = h[1]; renderSwatches(); } };
-let accEditId = null, curAc = null;
+/* Криптосчета: баланс читается по публичному адресу из блокчейна, курс к ₽ — coingecko */
+const COINS = {
+  TON:      { label: 'TON',        sym: 'TON',  id: 'the-open-network', dec: 3, re: /^[A-Za-z0-9_:\-]{40,70}$/, ph: 'TON-адрес кошелька' },
+  'USDT-TON': { label: 'USDT · TON', sym: 'USDT', id: 'tether', dec: 2, re: /^[A-Za-z0-9_:\-]{40,70}$/, ph: 'TON-адрес кошелька (USDT в сети TON)' }
+};
+const fmtCoin = (c, n) => n.toLocaleString('ru-RU', { maximumFractionDigits: (COINS[c] || COINS.TON).dec }) + ' ' + (COINS[c] || COINS.TON).sym;
+const USDT_TON = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+const jget = async u => { const r = await fetch(u); if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; } return r.json(); };
+async function coinAmount(a){
+  const addr = encodeURIComponent(a.addr);
+  if (a.coin === 'USDT-TON') {
+    try { const j = await jget('https://tonapi.io/v2/accounts/' + addr + '/jettons/' + USDT_TON); return Number(j.balance) / 1e6; }
+    catch (e) { if (e.status === 404) return 0; throw e; }
+  }
+  const j = await jget('https://toncenter.com/api/v2/getAddressBalance?address=' + addr);
+  if (!j.ok) throw 0;
+  return Number(j.result) / 1e9;
+}
+let walErr = false, walBusy = false, walAt = 0;
+async function refreshWallets(force){
+  const list = data.accounts.filter(a => a.addr);
+  if (!list.length || walBusy) return;
+  if (!force && Date.now() - walAt < 60000) return;
+  walBusy = true; walAt = Date.now(); walErr = false;
+  try {
+    const ids = [...new Set(list.map(a => (COINS[a.coin] || COINS.TON).id))];
+    const rates = await jget('https://api.coingecko.com/api/v3/simple/price?ids=' + ids.join(',') + '&vs_currencies=rub');
+    let changed = false;
+    for (const a of list) {
+      try {
+        const amt = await coinAmount(a), rate = rates[(COINS[a.coin] || COINS.TON).id].rub;
+        if (!(rate > 0)) throw 0;
+        a.live = { amt, rub: Math.round(amt * rate * 100) / 100, t: Date.now() }; changed = true;
+      } catch (e) { walErr = true; }
+    }
+    if (changed) save();
+  } catch (e) { walErr = true; }
+  walBusy = false; render();
+}
+$('walRefresh').onclick = () => refreshWallets(true);
+let accEditId = null, curAc = null, accCoin = '';
+function renderCoins(){
+  $('openCoin').innerHTML = [['', 'Вручную'], ...Object.entries(COINS).map(([k, c]) => [k, c.label])].map(([k, l]) => `<button class="chip${k === accCoin ? ' on' : ''}" data-c="${k}">${l}</button>`).join('');
+  $('openTon').classList.toggle('hide', !accCoin);
+  if (accCoin) $('openTon').placeholder = COINS[accCoin].ph;
+}
+$('openCoin').onclick = e => { const b = e.target.closest('.chip'); if (b) { accCoin = b.dataset.c; renderCoins(); } };
 function showAcc(id, canCancel){
   accEditId = id;
   const a = id ? data.accounts.find(x => x.id === id) : null;
@@ -551,6 +612,9 @@ function showAcc(id, canCancel){
   colorTouched = !!(a && a.color);
   accColorSel = a ? accColor(a) : SWATCH[data.accounts.length % SWATCH.length];
   renderSwatches();
+  $('openTon').value = a && a.addr ? a.addr : '';
+  accCoin = a && a.addr ? (a.coin || 'TON') : '';
+  renderCoins();
   $('openAmt').value = a ? a.a : '';
   $('openCancel').classList.toggle('hide', !canCancel);
   $('openDel').classList.toggle('hide', !a || data.accounts.length < 2);
@@ -559,13 +623,18 @@ function showAcc(id, canCancel){
 function checkOpening(){ if (!data.accounts.length) showAcc(null, false); }
 $('openCancel').onclick = () => $('modal').classList.remove('show');
 $('openSave').onclick = () => {
-  const v = num($('openAmt').value);
+  const ton = accCoin ? $('openTon').value.trim() : '';
+  if (accCoin && !COINS[accCoin].re.test(ton)) { $('openTon').focus(); $('mText').textContent = 'Адрес введён неверно для выбранной монеты. Скопируйте его из кошелька целиком.'; return; }
+  let v = num($('openAmt').value);
+  if (isNaN(v) && ton) v = 0;
   if (isNaN(v)) { $('openAmt').focus(); return; }
   const name = $('openName').value.trim() || 'Счёт ' + (data.accounts.length + 1);
   const a = accEditId && data.accounts.find(x => x.id === accEditId);
-  if (a) { a.name = name; a.a = v; a.color = accColorSel; }
-  else { const n = { id: Date.now(), name, a: v, k: mkey(today()), color: accColorSel }; data.accounts.push(n); curAc = n.id; }
-  save(); $('modal').classList.remove('show'); render();
+  if (a) { a.name = name; a.a = v; a.color = accColorSel; if (ton) { if (a.addr !== ton || a.coin !== accCoin) a.live = null; a.addr = ton; a.coin = accCoin; } else { delete a.addr; delete a.coin; delete a.live; } }
+  else { const n = { id: Date.now(), name, a: v, k: mkey(today()), color: accColorSel };
+    if (ton) { n.addr = ton; n.coin = accCoin; } if (!data.accounts.length) data.tx.forEach(t => { if (!t.ac) t.ac = n.id; });
+    data.accounts.push(n); curAc = n.id; }
+  save(); $('modal').classList.remove('show'); render(); refreshWallets(true);
 };
 $('openDel').onclick = () => {
   const id = accEditId;
@@ -574,9 +643,69 @@ $('openDel').onclick = () => {
   askDelete(() => { data.accounts = data.accounts.filter(x => x.id !== id); if (curAc === id) curAc = null; save(); render(); }, 'Удалить счёт?');
 };
 $('editOpen').onclick = () => showAcc(null, true);
-$('accList').onclick = e => { const r = e.target.closest('.item'); if (r) showAcc(+r.dataset.aid, true); };
+let dragJustEnded = 0;
+$('accList').onclick = e => { if (Date.now() - dragJustEnded < 400) return; const r = e.target.closest('.item'); if (r) showAcc(+r.dataset.aid, true); };
+$('accList').oncontextmenu = e => e.preventDefault();
+
+/* Перетаскивание счетов: удержать палец или кнопку мыши ~0,3 с и тянуть вверх/вниз */
+(function(){
+  const list = $('accList');
+  let timer = null, active = false, el = null, sx = 0, sy = 0, rects = [], items = [], di = 0, target = 0, pid = null;
+  list.addEventListener('touchmove', e => { if (active) e.preventDefault(); }, { passive: false });
+  function cleanup(){
+    clearTimeout(timer); timer = null;
+    window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onCancel);
+  }
+  function onMove(e){
+    if (e.pointerId !== pid) return;
+    if (!active) { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) cleanup(); return; }
+    e.preventDefault();
+    const dy = e.clientY - sy, h = rects[di].height;
+    el.style.transform = `translateY(${dy}px) scale(1.02)`;
+    const c = rects[di].top + h / 2 + dy;
+    target = di;
+    rects.forEach((r, j) => { if (j < di && c < r.top + r.height / 2) target = Math.min(target, j); if (j > di && c > r.top + r.height / 2) target = Math.max(target, j); });
+    items.forEach((it, j) => {
+      if (j === di) return;
+      const sh = (target < di && j >= target && j < di) ? h : (target > di && j > di && j <= target) ? -h : 0;
+      it.style.transform = sh ? `translateY(${sh}px)` : '';
+    });
+    const m = document.querySelector('main').getBoundingClientRect();
+    if (e.clientY < m.top + 70) document.querySelector('main').scrollTop -= 8;
+    else if (e.clientY > m.bottom - 90) document.querySelector('main').scrollTop += 8;
+  }
+  function finish(apply){
+    const was = active; cleanup(); active = false;
+    if (!was) return;
+    dragJustEnded = Date.now();
+    items.forEach(it => { it.style.transform = ''; it.classList.remove('drag'); });
+    if (apply && target !== di) {
+      const [m] = data.accounts.splice(di, 1); data.accounts.splice(target, 0, m);
+      save();
+    }
+    render();
+  }
+  function onUp(e){ if (e.pointerId === pid) finish(true); }
+  function onCancel(e){ if (e.pointerId === pid) finish(false); }
+  list.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const it = e.target.closest('.item'); if (!it || data.accounts.length < 2) return;
+    cleanup(); active = false;
+    el = it; pid = e.pointerId; sx = e.clientX; sy = e.clientY;
+    window.addEventListener('pointermove', onMove, { passive: false }); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onCancel);
+    timer = setTimeout(() => {
+      items = [...list.querySelectorAll('.item')];
+      di = items.indexOf(el); if (di < 0) return cleanup();
+      rects = items.map(x => { const r = x.getBoundingClientRect(); return { top: r.top, height: r.height }; });
+      target = di; active = true; swipeOk = false;
+      el.classList.add('drag');
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+    }, 320);
+  });
+})();
 function accChips(box, sel){
-  box.innerHTML = data.accounts.length > 1 ? data.accounts.map(a => { const c = accColor(a), on = a.id === sel; return `<button class="chip" data-aid="${a.id}" style="${on ? 'background:' + c + ';color:' + textOn(c) : 'box-shadow:inset 0 0 0 2px ' + c}">${esc(a.name)}</button>`; }).join('') : '';
+  const man = data.accounts.filter(a => !a.addr);
+  box.innerHTML = man.length > 1 ? man.map(a => { const c = accColor(a), on = a.id === sel; return `<button class="chip" data-aid="${a.id}" style="${on ? 'background:' + c + ';color:' + textOn(c) : 'box-shadow:inset 0 0 0 2px ' + c}">${esc(a.name)}</button>`; }).join('') : '';
 }
 $('acChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { curAc = +b.dataset.aid; accChips($('acChips'), curAc); } };
 $('eAcChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { editAc = +b.dataset.aid; accChips($('eAcChips'), editAc); } };
@@ -595,7 +724,9 @@ $('save').onclick = () => {
   if (!c) { $('cat').focus(); return; }
   const d = $('date').value || today();
   if (!data.accounts.length) return;
-  if (!data.accounts.some(x => x.id === curAc)) curAc = data.accounts[0].id;
+  const manual = data.accounts.filter(x => !x.addr);
+  if (!manual.length) { alert('Добавьте обычный счёт: к кошельку с автообновлением записи не привязываются.'); return; }
+  if (!manual.some(x => x.id === curAc)) curAc = manual[0].id;
   data.tx.push({ id: Date.now(), t: type, a, c, d, ac: curAc });
   save();
   $('amt').value = ''; $('cat').value = ''; $('date').value = today();
@@ -678,8 +809,12 @@ function renderHome(){
   const b = balanceAt(k);
   $('bal').textContent = b == null ? '—' : fmt(b);
   const ak = mkey(today());
-  $('accList').innerHTML = data.accounts.map(a => { const v = accBal(a, ak, true); return `<div class="item" data-aid="${a.id}"><i class="av" style="background:${accColor(a)};color:${textOn(accColor(a))}">${esc(a.name.trim().charAt(0).toUpperCase())}</i><div class="n">${esc(a.name)}</div><div class="a ${v < 0 ? 'exp' : ''}">${v == null ? '—' : (v < 0 ? '−' : '') + fmt(Math.abs(v))}</div></div>`; }).join('');
-  if (!data.accounts.some(x => x.id === curAc) && data.accounts.length) curAc = data.accounts[0].id;
+  const hasTon = data.accounts.some(a => a.addr);
+  $('walRefresh').style.display = hasTon ? '' : 'none';
+  $('walRefresh').textContent = '↻ Обновить балансы кошельков';
+  $('accList').innerHTML = data.accounts.map((a, i) => { const v = accBal(a, ak, true); return `<div class="item" data-aid="${a.id}"><i class="av" style="background:${accColor(a)};color:${textOn(accColor(a))}">${esc(a.name.trim().charAt(0).toUpperCase())}</i><div class="n">${esc(a.name)}${a.addr ? '<span>' + (a.live ? fmtCoin(a.coin, a.live.amt) + ' · ' + new Date(a.live.t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : 'ждём баланс…') + (walErr ? ' · нет связи' : '') + '</span>' : ''}</div><div class="a ${v < 0 ? 'exp' : ''}">${v == null ? '—' : (v < 0 ? '−' : '') + fmt(Math.abs(v))}</div></div>`; }).join('');
+  const manual = data.accounts.filter(x => !x.addr);
+  if (!manual.some(x => x.id === curAc) && manual.length) curAc = manual[0].id;
   accChips($('acChips'), curAc);
   const s = sums(monthTx(k));
   $('sInc').textContent = fmt(s.i); $('sExp').textContent = fmt(s.e); setProf('sProf', s.i - s.e);
@@ -1039,10 +1174,10 @@ $('from').value = iso(new Date(new Date().getFullYear(), new Date().getMonth(), 
 $('to').value = today();
 $('trDate').value = today();
 trMonthRange(trMonth);
-load(() => { render(); checkOpening(); });
+load(() => { render(); checkOpening(); refreshWallets(); });
 // Подтягиваем изменения, сделанные с другого устройства, когда приложение снова открывают
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && cloud) load(() => { render(); checkOpening(); });
+  if (!document.hidden) { if (cloud) load(() => { render(); checkOpening(); refreshWallets(); }); else refreshWallets(); }
 });
 </script>
 </body>
