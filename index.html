@@ -141,25 +141,6 @@ section.inL{animation:inL .22s ease-out}
 .chip{font-weight:600}
 .chip.on{background:var(--text);color:var(--card)}
 #accList .item{padding-right:16px}
-.sheet input.hide{display:none}
-#imModal{z-index:12}
-#imModal .sheet{max-height:92vh;overflow-y:auto;overscroll-behavior:contain}
-#imModal p{color:var(--hint);font-size:14px;margin:4px 0 10px}
-.imrow{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid var(--track)}
-.imrow.off{opacity:.45}
-.imrow .imm{flex:1;min-width:0}
-.imrow .imd{font-size:13px;color:var(--hint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sheet .imrow input.imcat{display:block;width:100%;padding:5px 9px;margin:3px 0 0;font:600 15px var(--ui);border-radius:10px}
-.imck{width:26px;height:26px;border-radius:8px;border:2px solid var(--track);background:none;color:transparent;font-weight:900;padding:0;flex:none}
-.imck.on{background:var(--text);border-color:var(--text);color:var(--card)}
-.imamt{border:0;background:none;font:700 15px var(--num);white-space:nowrap;padding:6px 0 6px 6px}
-.imamt.inc{color:var(--inc)}.imamt.exp{color:var(--exp)}
-.imtag{font-size:11px;font-weight:700;color:var(--hint)}
-.imlist{margin-top:8px}
-#accList{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#accList .item{position:relative;transition:transform .16s}
-#accList .item.drag{transition:none;z-index:5;background:var(--card);box-shadow:0 10px 28px rgba(0,0,0,.22);border-radius:var(--ri);transform-origin:center}
-#accList .item{cursor:pointer}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
 .sw{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
 .sw button{width:34px;height:34px;border-radius:50%;border:0;padding:0}
@@ -194,7 +175,6 @@ nav button.on span{display:inline}
    <button class="link add" id="editOpen">+ Добавить счёт</button>
   </div>
   <div class="group" id="accList"></div>
-  <button class="link" id="walRefresh" style="display:none;border:0;background:none;color:var(--hint);font:500 14px var(--ui);margin:-4px 4px 12px"></button>
   <div class="tiles">
    <div class="tile"><span>Доходы</span><b class="inc" id="sInc"></b></div>
    <div class="tile"><span>Расходы</span><b class="exp" id="sExp"></b></div>
@@ -219,8 +199,6 @@ nav button.on span{display:inline}
 
  <section id="v-hist" class="hide">
   <h1 class="title">История</h1>
-  <button class="main" id="impBtn" style="margin-bottom:12px">Импорт выписки (PDF / Excel)</button>
-  <input type="file" id="impFile" class="hide" accept=".pdf,.xlsx,.xls,.csv,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
   <div class="group fields">
    <label class="frow"><span>С</span><input type="date" id="from"></label>
    <label class="frow"><span>По</span><input type="date" id="to"></label>
@@ -344,8 +322,6 @@ nav button.on span{display:inline}
  <p id="mText"></p>
  <input id="openName" placeholder="Название, например: Сбербанк" autocomplete="off">
  <div class="sw" id="openColors"></div>
- <div class="chips" id="openCoin"></div>
- <input id="openTon" class="hide" autocomplete="off" autocapitalize="off" spellcheck="false">
  <input id="openAmt" type="text" inputmode="decimal" placeholder="Баланс, ₽">
  <div class="acts"><button class="sec danger hide" id="openDel">Удалить</button><button class="sec hide" id="openCancel">Отмена</button><button class="main" id="openSave">Сохранить</button></div>
 </div></div>
@@ -398,19 +374,6 @@ nav button.on span{display:inline}
  </div>
 </div></div>
 
-<div class="modal" id="imModal"><div class="sheet">
- <h2 id="imTitle" style="margin:0 0 4px">Импорт выписки</h2>
- <p id="imInfo"></p>
- <div class="chips" id="imAcc"></div>
- <div class="group" id="imStats" style="margin-bottom:10px"></div>
- <div class="chips"><button class="chip on" id="imKeep"></button></div>
- <div class="imlist" id="imBody"></div>
- <div class="acts" style="margin-top:12px">
-  <button class="sec" id="imCancel">Отмена</button>
-  <button class="main" id="imOk">Добавить</button>
- </div>
-</div></div>
-
 <div class="modal" id="cfModal"><div class="sheet">
  <h2 style="margin:0 0 14px" id="cfTitle">Удалить запись?</h2>
  <div class="acts">
@@ -456,7 +419,7 @@ const av = name => {
 };
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-let data = { tx: [], open: {}, debts: [], trades: [], tflows: [], tr: { start: null, ops: [] }, accounts: [], catMap: {} };
+let data = { tx: [], open: {}, debts: [], trades: [], tflows: [], tr: { start: null, ops: [] }, accounts: [] };
 let type = 'e';
 
 /* ---------- Хранилище: Telegram CloudStorage (синхронизация между устройствами), запасной вариант localStorage ----------
@@ -472,12 +435,6 @@ function parseData(raw){
   if (!data.tflows) data.tflows = [];
   if (!data.tr || !Array.isArray(data.tr.ops)) data.tr = { start: null, ops: [] };
   if (!Array.isArray(data.accounts)) data.accounts = [];
-  if (!data.catMap || typeof data.catMap !== 'object') data.catMap = {};
-  data.accounts.forEach(a => {
-    if (a.ton && !a.addr) { a.addr = a.ton; a.coin = 'TON'; }
-    delete a.ton;
-    if (a.live && a.live.ton != null && a.live.amt == null) a.live.amt = a.live.ton;
-  });
   // раньше баланс вводили каждый месяц; теперь он считается сам от самого первого введённого
   if (!data.start) {
     const ks = Object.keys(data.open || {}).sort();
@@ -485,7 +442,6 @@ function parseData(raw){
   }
   // раньше счёт был один: переносим стартовый баланс в первый счёт «Основной»
   if (!data.accounts.length && data.start) data.accounts.push({ id: 1, name: 'Основной', a: data.start.a, k: data.start.k });
-  if (data.accounts.length) data.tx.forEach(t => { if (!data.accounts.some(a => a.id === t.ac)) t.ac = data.accounts[0].id; });
 }
 function load(cb){
   if (!cloud) {
@@ -550,7 +506,6 @@ const acName = id => { const a = data.accounts.find(x => x.id === id); return a 
 // баланс счёта на начало месяца k (incl=false) или на конец (incl=true)
 function accBal(acc, k, incl){
   if (k < acc.k) return null;
-  if (acc.addr) return (incl && k >= mkey(today())) ? (acc.live ? acc.live.rub : acc.a) : null; // живой баланс кошелька известен только на сегодня
   let bal = acc.a;
   data.tx.forEach(t => { if (acOf(t) !== acc.id) return; const m = mkey(t.d); if (m >= acc.k && (incl ? m <= k : m < k)) bal += t.t === 'i' ? t.a : -t.a; });
   return bal;
@@ -575,8 +530,8 @@ function prevKey(k){
 }
 
 /* ---------- Счета (добавление, редактирование, удаление) ---------- */
-const SWATCH = ['#21A038','#EF3124','#FFDD2D','#2B5CE6','#8A3FFC','#FF8A1F','#14B8C4','#E0527E','#2AABEE','#6B7280'];
-const BANKS = [[/сбер/i,'#21A038'],[/альфа/i,'#EF3124'],[/тинь|т-банк|t-bank/i,'#FFDD2D'],[/втб/i,'#2B5CE6'],[/райф/i,'#FFDD2D'],[/газпром/i,'#2B5CE6'],[/кошел|wallet|ton/i,'#2AABEE'],[/нал/i,'#6B7280']];
+const SWATCH = ['#21A038','#EF3124','#FFDD2D','#2B5CE6','#8A3FFC','#FF8A1F','#14B8C4','#E0527E','#6B7280'];
+const BANKS = [[/сбер/i,'#21A038'],[/альфа/i,'#EF3124'],[/тинь|т-банк|t-bank/i,'#FFDD2D'],[/втб/i,'#2B5CE6'],[/райф/i,'#FFDD2D'],[/газпром/i,'#2B5CE6'],[/нал|кошел/i,'#6B7280']];
 const textOn = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299*r + 0.587*g + 0.114*b) > 170 ? '#141414' : '#fff'; };
 const accColor = a => a.color || SWATCH[Math.max(0, data.accounts.indexOf(a)) % SWATCH.length];
 const accById = id => data.accounts.find(x => x.id === id);
@@ -584,53 +539,7 @@ let accColorSel = SWATCH[0], colorTouched = false;
 function renderSwatches(){ $('openColors').innerHTML = SWATCH.map(c => `<button data-c="${c}" style="background:${c}" class="${c === accColorSel ? 'on' : ''}" aria-label="Цвет"></button>`).join(''); }
 $('openColors').onclick = e => { const b = e.target.closest('button'); if (b) { accColorSel = b.dataset.c; colorTouched = true; renderSwatches(); } };
 $('openName').oninput = () => { if (colorTouched) return; const h = BANKS.find(x => x[0].test($('openName').value)); if (h) { accColorSel = h[1]; renderSwatches(); } };
-/* Криптосчета: баланс читается по публичному адресу из блокчейна, курс к ₽ — coingecko */
-const COINS = {
-  TON:      { label: 'TON',        sym: 'TON',  id: 'the-open-network', dec: 3, re: /^[A-Za-z0-9_:\-]{40,70}$/, ph: 'TON-адрес кошелька' },
-  'USDT-TON': { label: 'USDT · TON', sym: 'USDT', id: 'tether', dec: 2, re: /^[A-Za-z0-9_:\-]{40,70}$/, ph: 'TON-адрес кошелька (USDT в сети TON)' }
-};
-const fmtCoin = (c, n) => n.toLocaleString('ru-RU', { maximumFractionDigits: (COINS[c] || COINS.TON).dec }) + ' ' + (COINS[c] || COINS.TON).sym;
-const USDT_TON = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
-const jget = async u => { const r = await fetch(u); if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; } return r.json(); };
-async function coinAmount(a){
-  const addr = encodeURIComponent(a.addr);
-  if (a.coin === 'USDT-TON') {
-    try { const j = await jget('https://tonapi.io/v2/accounts/' + addr + '/jettons/' + USDT_TON); return Number(j.balance) / 1e6; }
-    catch (e) { if (e.status === 404) return 0; throw e; }
-  }
-  const j = await jget('https://toncenter.com/api/v2/getAddressBalance?address=' + addr);
-  if (!j.ok) throw 0;
-  return Number(j.result) / 1e9;
-}
-let walErr = false, walBusy = false, walAt = 0;
-async function refreshWallets(force){
-  const list = data.accounts.filter(a => a.addr);
-  if (!list.length || walBusy) return;
-  if (!force && Date.now() - walAt < 60000) return;
-  walBusy = true; walAt = Date.now(); walErr = false;
-  try {
-    const ids = [...new Set(list.map(a => (COINS[a.coin] || COINS.TON).id))];
-    const rates = await jget('https://api.coingecko.com/api/v3/simple/price?ids=' + ids.join(',') + '&vs_currencies=rub');
-    let changed = false;
-    for (const a of list) {
-      try {
-        const amt = await coinAmount(a), rate = rates[(COINS[a.coin] || COINS.TON).id].rub;
-        if (!(rate > 0)) throw 0;
-        a.live = { amt, rub: Math.round(amt * rate * 100) / 100, t: Date.now() }; changed = true;
-      } catch (e) { walErr = true; }
-    }
-    if (changed) save();
-  } catch (e) { walErr = true; }
-  walBusy = false; render();
-}
-$('walRefresh').onclick = () => refreshWallets(true);
-let accEditId = null, curAc = null, accCoin = '';
-function renderCoins(){
-  $('openCoin').innerHTML = [['', 'Вручную'], ...Object.entries(COINS).map(([k, c]) => [k, c.label])].map(([k, l]) => `<button class="chip${k === accCoin ? ' on' : ''}" data-c="${k}">${l}</button>`).join('');
-  $('openTon').classList.toggle('hide', !accCoin);
-  if (accCoin) $('openTon').placeholder = COINS[accCoin].ph;
-}
-$('openCoin').onclick = e => { const b = e.target.closest('.chip'); if (b) { accCoin = b.dataset.c; renderCoins(); } };
+let accEditId = null, curAc = null;
 function showAcc(id, canCancel){
   accEditId = id;
   const a = id ? data.accounts.find(x => x.id === id) : null;
@@ -642,9 +551,6 @@ function showAcc(id, canCancel){
   colorTouched = !!(a && a.color);
   accColorSel = a ? accColor(a) : SWATCH[data.accounts.length % SWATCH.length];
   renderSwatches();
-  $('openTon').value = a && a.addr ? a.addr : '';
-  accCoin = a && a.addr ? (a.coin || 'TON') : '';
-  renderCoins();
   $('openAmt').value = a ? a.a : '';
   $('openCancel').classList.toggle('hide', !canCancel);
   $('openDel').classList.toggle('hide', !a || data.accounts.length < 2);
@@ -653,18 +559,13 @@ function showAcc(id, canCancel){
 function checkOpening(){ if (!data.accounts.length) showAcc(null, false); }
 $('openCancel').onclick = () => $('modal').classList.remove('show');
 $('openSave').onclick = () => {
-  const ton = accCoin ? $('openTon').value.trim() : '';
-  if (accCoin && !COINS[accCoin].re.test(ton)) { $('openTon').focus(); $('mText').textContent = 'Адрес введён неверно для выбранной монеты. Скопируйте его из кошелька целиком.'; return; }
-  let v = num($('openAmt').value);
-  if (isNaN(v) && ton) v = 0;
+  const v = num($('openAmt').value);
   if (isNaN(v)) { $('openAmt').focus(); return; }
   const name = $('openName').value.trim() || 'Счёт ' + (data.accounts.length + 1);
   const a = accEditId && data.accounts.find(x => x.id === accEditId);
-  if (a) { a.name = name; a.a = v; a.color = accColorSel; if (ton) { if (a.addr !== ton || a.coin !== accCoin) a.live = null; a.addr = ton; a.coin = accCoin; } else { delete a.addr; delete a.coin; delete a.live; } }
-  else { const n = { id: Date.now(), name, a: v, k: mkey(today()), color: accColorSel };
-    if (ton) { n.addr = ton; n.coin = accCoin; } if (!data.accounts.length) data.tx.forEach(t => { if (!t.ac) t.ac = n.id; });
-    data.accounts.push(n); curAc = n.id; }
-  save(); $('modal').classList.remove('show'); render(); refreshWallets(true);
+  if (a) { a.name = name; a.a = v; a.color = accColorSel; }
+  else { const n = { id: Date.now(), name, a: v, k: mkey(today()), color: accColorSel }; data.accounts.push(n); curAc = n.id; }
+  save(); $('modal').classList.remove('show'); render();
 };
 $('openDel').onclick = () => {
   const id = accEditId;
@@ -673,69 +574,9 @@ $('openDel').onclick = () => {
   askDelete(() => { data.accounts = data.accounts.filter(x => x.id !== id); if (curAc === id) curAc = null; save(); render(); }, 'Удалить счёт?');
 };
 $('editOpen').onclick = () => showAcc(null, true);
-let dragJustEnded = 0;
-$('accList').onclick = e => { if (Date.now() - dragJustEnded < 400) return; const r = e.target.closest('.item'); if (r) showAcc(+r.dataset.aid, true); };
-$('accList').oncontextmenu = e => e.preventDefault();
-
-/* Перетаскивание счетов: удержать палец или кнопку мыши ~0,3 с и тянуть вверх/вниз */
-(function(){
-  const list = $('accList');
-  let timer = null, active = false, el = null, sx = 0, sy = 0, rects = [], items = [], di = 0, target = 0, pid = null;
-  list.addEventListener('touchmove', e => { if (active) e.preventDefault(); }, { passive: false });
-  function cleanup(){
-    clearTimeout(timer); timer = null;
-    window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onCancel);
-  }
-  function onMove(e){
-    if (e.pointerId !== pid) return;
-    if (!active) { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) cleanup(); return; }
-    e.preventDefault();
-    const dy = e.clientY - sy, h = rects[di].height;
-    el.style.transform = `translateY(${dy}px) scale(1.02)`;
-    const c = rects[di].top + h / 2 + dy;
-    target = di;
-    rects.forEach((r, j) => { if (j < di && c < r.top + r.height / 2) target = Math.min(target, j); if (j > di && c > r.top + r.height / 2) target = Math.max(target, j); });
-    items.forEach((it, j) => {
-      if (j === di) return;
-      const sh = (target < di && j >= target && j < di) ? h : (target > di && j > di && j <= target) ? -h : 0;
-      it.style.transform = sh ? `translateY(${sh}px)` : '';
-    });
-    const m = document.querySelector('main').getBoundingClientRect();
-    if (e.clientY < m.top + 70) document.querySelector('main').scrollTop -= 8;
-    else if (e.clientY > m.bottom - 90) document.querySelector('main').scrollTop += 8;
-  }
-  function finish(apply){
-    const was = active; cleanup(); active = false;
-    if (!was) return;
-    dragJustEnded = Date.now();
-    items.forEach(it => { it.style.transform = ''; it.classList.remove('drag'); });
-    if (apply && target !== di) {
-      const [m] = data.accounts.splice(di, 1); data.accounts.splice(target, 0, m);
-      save();
-    }
-    render();
-  }
-  function onUp(e){ if (e.pointerId === pid) finish(true); }
-  function onCancel(e){ if (e.pointerId === pid) finish(false); }
-  list.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const it = e.target.closest('.item'); if (!it || data.accounts.length < 2) return;
-    cleanup(); active = false;
-    el = it; pid = e.pointerId; sx = e.clientX; sy = e.clientY;
-    window.addEventListener('pointermove', onMove, { passive: false }); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onCancel);
-    timer = setTimeout(() => {
-      items = [...list.querySelectorAll('.item')];
-      di = items.indexOf(el); if (di < 0) return cleanup();
-      rects = items.map(x => { const r = x.getBoundingClientRect(); return { top: r.top, height: r.height }; });
-      target = di; active = true; swipeOk = false;
-      el.classList.add('drag');
-      if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
-    }, 320);
-  });
-})();
+$('accList').onclick = e => { const r = e.target.closest('.item'); if (r) showAcc(+r.dataset.aid, true); };
 function accChips(box, sel){
-  const man = data.accounts.filter(a => !a.addr);
-  box.innerHTML = man.length > 1 ? man.map(a => { const c = accColor(a), on = a.id === sel; return `<button class="chip" data-aid="${a.id}" style="${on ? 'background:' + c + ';color:' + textOn(c) : 'box-shadow:inset 0 0 0 2px ' + c}">${esc(a.name)}</button>`; }).join('') : '';
+  box.innerHTML = data.accounts.length > 1 ? data.accounts.map(a => { const c = accColor(a), on = a.id === sel; return `<button class="chip" data-aid="${a.id}" style="${on ? 'background:' + c + ';color:' + textOn(c) : 'box-shadow:inset 0 0 0 2px ' + c}">${esc(a.name)}</button>`; }).join('') : '';
 }
 $('acChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { curAc = +b.dataset.aid; accChips($('acChips'), curAc); } };
 $('eAcChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { editAc = +b.dataset.aid; accChips($('eAcChips'), editAc); } };
@@ -754,9 +595,7 @@ $('save').onclick = () => {
   if (!c) { $('cat').focus(); return; }
   const d = $('date').value || today();
   if (!data.accounts.length) return;
-  const manual = data.accounts.filter(x => !x.addr);
-  if (!manual.length) { alert('Добавьте обычный счёт: к кошельку с автообновлением записи не привязываются.'); return; }
-  if (!manual.some(x => x.id === curAc)) curAc = manual[0].id;
+  if (!data.accounts.some(x => x.id === curAc)) curAc = data.accounts[0].id;
   data.tx.push({ id: Date.now(), t: type, a, c, d, ac: curAc });
   save();
   $('amt').value = ''; $('cat').value = ''; $('date').value = today();
@@ -839,12 +678,8 @@ function renderHome(){
   const b = balanceAt(k);
   $('bal').textContent = b == null ? '—' : fmt(b);
   const ak = mkey(today());
-  const hasTon = data.accounts.some(a => a.addr);
-  $('walRefresh').style.display = hasTon ? '' : 'none';
-  $('walRefresh').textContent = '↻ Обновить балансы кошельков';
-  $('accList').innerHTML = data.accounts.map((a, i) => { const v = accBal(a, ak, true); return `<div class="item" data-aid="${a.id}"><i class="av" style="background:${accColor(a)};color:${textOn(accColor(a))}">${esc(a.name.trim().charAt(0).toUpperCase())}</i><div class="n">${esc(a.name)}${a.addr ? '<span>' + (a.live ? fmtCoin(a.coin, a.live.amt) + ' · ' + new Date(a.live.t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : 'ждём баланс…') + (walErr ? ' · нет связи' : '') + '</span>' : ''}</div><div class="a ${v < 0 ? 'exp' : ''}">${v == null ? '—' : (v < 0 ? '−' : '') + fmt(Math.abs(v))}</div></div>`; }).join('');
-  const manual = data.accounts.filter(x => !x.addr);
-  if (!manual.some(x => x.id === curAc) && manual.length) curAc = manual[0].id;
+  $('accList').innerHTML = data.accounts.map(a => { const v = accBal(a, ak, true); return `<div class="item" data-aid="${a.id}"><i class="av" style="background:${accColor(a)};color:${textOn(accColor(a))}">${esc(a.name.trim().charAt(0).toUpperCase())}</i><div class="n">${esc(a.name)}</div><div class="a ${v < 0 ? 'exp' : ''}">${v == null ? '—' : (v < 0 ? '−' : '') + fmt(Math.abs(v))}</div></div>`; }).join('');
+  if (!data.accounts.some(x => x.id === curAc) && data.accounts.length) curAc = data.accounts[0].id;
   accChips($('acChips'), curAc);
   const s = sums(monthTx(k));
   $('sInc').textContent = fmt(s.i); $('sExp').textContent = fmt(s.e); setProf('sProf', s.i - s.e);
@@ -1148,285 +983,6 @@ $('tpSave').onclick = () => {
 };
 $('tpDel').onclick = () => { const id = trEditId; askDelete(() => { deleteTrOp(id); closeTrEdit(); }, 'Удалить операцию?'); };
 
-/* ---------- Импорт выписок из банка (PDF / Excel / CSV) ---------- */
-const LIBS = {
-  xlsx: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-  pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
-  pdfw: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
-};
-const loadScript = src => new Promise((res, rej) => { const e = document.createElement('script'); e.src = src; e.onload = res; e.onerror = () => rej(new Error('LIB')); document.head.appendChild(e); });
-const needXLSX = async () => { if (!window.XLSX) await loadScript(LIBS.xlsx); };
-const needPDF = async () => { if (!window.pdfjsLib) { await loadScript(LIBS.pdf); pdfjsLib.GlobalWorkerOptions.workerSrc = LIBS.pdfw; } };
-
-const STMT_BANKS = [['Сбербанк', /сбер|sber/i], ['Альфа-Банк', /альфа|alfa/i], ['Т-Банк', /тинькофф|т-банк|т‑банк|тбанк|tinkoff|t-bank/i], ['ВТБ', /(?<![а-яё])втб(?![а-яё])|vtb/i], ['Райффайзен', /райф/i], ['Газпромбанк', /газпромбанк/i], ['Яндекс Банк', /яндекс\s*банк/i], ['Озон Банк', /ozon\s*банк|озон\s*банк/i]];
-const detectBank = t => { const b = STMT_BANKS.find(x => x[1].test(t)); return b ? b : null; };
-
-const normMinus = x => String(x).replace(/[−–—‑]/g, '-');
-function parseAmt(v){
-  if (typeof v === 'number') return v;
-  if (v == null) return NaN;
-  let t = normMinus(v).replace(/[\s  ]/g, '').replace(/(₽|руб\.?|rub|rur|р\.?)/ig, '');
-  if (!/^[+-]?\d[\d.,]*$/.test(t)) return NaN;
-  const lc = t.lastIndexOf(','), ld = t.lastIndexOf('.');
-  if (lc >= 0 && ld >= 0) t = lc > ld ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
-  else if (lc >= 0) t = t.replace(',', '.');
-  return parseFloat(t);
-}
-function parseDate(v){
-  if (v == null) return null;
-  const t = String(v);
-  let m = t.match(/(\d{1,2})[.\/](\d{1,2})[.\/](\d{4}|\d{2})(?!\d)/);
-  let d, mo, y;
-  if (m) { d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000; }
-  else if ((m = t.match(/(\d{4})-(\d{2})-(\d{2})/))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
-  else return null;
-  if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 2000 || y > 2100) return null;
-  return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-}
-const INC_WORDS = /пополнен|зачислен|поступлен|возврат|кэшбэк|кешбэк|cashback|зарплат|аванс|перевод от|входящ|проценты|выплата|доход|получен/i;
-
-/* Категории: по тексту банка, по запомненным и по ключевым словам */
-const CAT_RULES = [
-  ['Такси', /яндекс.?такси|yandex.?taxi|uber|ситимобил|citymobil|такси|indrive/i],
-  ['Продукты', /пят[её]рочк|перекр[её]ст|магнит|(?<![а-яё])лента(?![а-яё])|ашан|вкусвилл|дикси|spar\b|азбука вкуса|metro\b|окей|продукт|супермаркет|гипермаркет|чижик|самокат/i],
-  ['Кафе', /кафе|ресторан|кофе|coffee|starbucks|макдоналдс|mcdonald|kfc|burger|вкусно|додо|dodo|пицц|суши|столов|шоколадниц|rostic|фастфуд|общепит|bar\b/i],
-  ['Транспорт', /метро|мосметро|транспорт|ржд|rzd|аэрофлот|aeroflot|s7|авиа|парковк|азс|лукойл|роснефть|газпромнефть|shell|бензин|топлив|тройка/i],
-  ['Связь', /(?<![а-яё])мтс(?![а-яё])|\bmts\b|билайн|beeline|мегафон|megafon|теле2|tele2|yota|ростелеком|связь|мобильн/i],
-  ['Подписки', /netflix|spotify|youtube|яндекс.?плюс|\bivi\b|okko|кинопоиск|подписк|apple\.com|icloud|google|telegram/i],
-  ['Здоровье', /аптек|стоматолог|клиник|медицин|ригла|36[.,]6|здоров|врач|анализ/i],
-  ['Одежда', /wildberries|вайлдберриз|lamoda|ламода|zara|h&m|одежд|обувь|спортмастер|uniqlo|декатлон|decathlon/i],
-  ['Маркетплейсы', /ozon|озон|яндекс.?маркет|aliexpress|avito|авито/i],
-  ['Коммунальные', /жкх|жку|электроэнерг|мосэнерго|водоканал|коммунал|квартплат|домофон|управляющ/i],
-  ['Развлечения', /кино|театр|концерт|билет|steam|playstation|игр|развлеч/i],
-  ['Образование', /курс|школ|универ|обучен|skillbox|coursera|образован/i],
-  ['Переводы', /перевод|сбп\b|sbp|между счетами|внутрибанк/i]
-];
-const INC_RULES = [['Зарплата', /зарплат|аванс|salary/i], ['Кэшбэк и проценты', /кэшбэк|кешбэк|cashback|проценты|% на остаток/i], ['Возврат', /возврат/i], ['Переводы', /перевод/i]];
-const merchKey = d => String(d).toLowerCase().replace(/[^a-zа-яё\s]/g, ' ').split(/\s+/).filter(w => w.length > 2).slice(0, 2).join(' ');
-function guessCat(desc, bankCat, type){
-  const k = merchKey(desc);
-  if (k && data.catMap[k]) return data.catMap[k];
-  const rules = type === 'i' ? INC_RULES : CAT_RULES, text = desc + ' ' + (bankCat || '');
-  const hit = rules.find(r => r[1].test(text));
-  if (hit) return hit[0];
-  if (bankCat && bankCat.trim().length > 1 && bankCat.trim().length < 30) return bankCat.trim();
-  return type === 'i' ? 'Поступления' : 'Прочее';
-}
-
-/* Excel / CSV: ищем строку заголовков и колонки по названиям */
-function sheetRows(rows){
-  const lc = x => String(x == null ? '' : x).toLowerCase().replace(/\s+/g, ' ').trim();
-  let hi = -1, cols = null;
-  for (let i = 0; i < Math.min(rows.length, 80) && hi < 0; i++) {
-    const h = rows[i].map(lc);
-    const c = { d: -1, amt: -1, inc: -1, exp: -1, desc: [], cat: -1, st: -1 };
-    const pri = (cur, cand, order) => cur < 0 || order ? cand : cur;
-    h.forEach((x, j) => {
-      if (!x) return;
-      if (/дата/.test(x) && !/списан|обработ/.test(x) && (c.d < 0 || /операц/.test(x))) c.d = j;
-      else if (/дата/.test(x) && c.d < 0) c.d = j;
-      if (/приход|зачислен|поступлен|кредит|credit/.test(x) && !/дата/.test(x)) c.inc = j;
-      else if (/расход|списан|дебет|debit/.test(x) && !/дата/.test(x)) c.exp = j;
-      else if (/^сумма платежа|^сумма в валюте сч|^сумма операции|^сумма$|^amount/.test(x) && !/валют[аы]$/.test(x)) { if (c.amt < 0 || /платежа|сч[её]та/.test(x)) c.amt = j; }
-      if (/описан|назначен|детал|контрагент|получател|merchant|наименован|операция$/.test(x) && !/дата/.test(x)) c.desc.push(j);
-      if (/категори/.test(x) && c.cat < 0) c.cat = j;
-      if (/^статус|status/.test(x)) c.st = j;
-    });
-    if (c.d >= 0 && (c.amt >= 0 || (c.inc >= 0 && c.exp >= 0))) { hi = i; cols = c; }
-  }
-  if (hi < 0) return null;
-  const out = [];
-  for (let i = hi + 1; i < rows.length; i++) {
-    const r = rows[i];
-    const d = parseDate(r[cols.d]); if (!d) continue;
-    if (cols.st >= 0 && /fail|отклон|не выполн|отмен/i.test(String(r[cols.st]))) continue;
-    let a = NaN, t = null;
-    if (cols.inc >= 0 && cols.exp >= 0) {
-      const vi = parseAmt(r[cols.inc]), ve = parseAmt(r[cols.exp]);
-      if (vi > 0) { a = vi; t = 'i'; } else if (Math.abs(ve) > 0) { a = Math.abs(ve); t = 'e'; }
-    } else {
-      const v = parseAmt(r[cols.amt]);
-      if (!isNaN(v) && v !== 0) { a = Math.abs(v); t = v < 0 ? 'e' : 'i'; out._signed = out._signed || v < 0; }
-      out.push({ d, a, t, raw: v, r });
-      continue;
-    }
-    if (!(a > 0)) continue;
-    out.push({ d, a, t, r });
-  }
-  const single = !(cols.inc >= 0 && cols.exp >= 0);
-  const noNeg = single && !out._signed;
-  const res = [];
-  out.forEach(o => {
-    if (!(o.a > 0)) return;
-    const desc = cols.desc.map(j => String(o.r[j] == null ? '' : o.r[j]).trim()).filter(Boolean).join(' · ');
-    const bc = cols.cat >= 0 ? String(o.r[cols.cat] || '').trim() : '';
-    let t = o.t;
-    if (noNeg) t = INC_WORDS.test(desc + ' ' + bc) ? 'i' : 'e';   // в файле нет знаков: определяем по тексту
-    res.push({ d: o.d, a: Math.round(o.a * 100) / 100, t, desc, bc });
-  });
-  return res;
-}
-async function parseSheetFile(buf, name){
-  await needXLSX();
-  let wb;
-  if (/\.csv$/i.test(name)) {
-    let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { text = new TextDecoder('windows-1251').decode(buf); }
-    wb = XLSX.read(text, { type: 'string', raw: true });
-  } else wb = XLSX.read(buf, { type: 'array', cellDates: true, dateNF: 'dd.mm.yyyy' });
-  let head = '', rows = null;
-  for (const sn of wb.SheetNames) {
-    const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, dateNF: 'dd.mm.yyyy', blankrows: false, defval: '' });
-    head += aoa.slice(0, 25).map(r => r.join(' ')).join(' ') + ' ';
-    const r = sheetRows(aoa); if (r && r.length) { rows = r; break; }
-  }
-  if (!rows) throw new Error('Не нашёл в файле таблицу операций: нужны колонки с датой и суммой (или «Приход» и «Расход»).');
-  return { rows, bank: detectBank(head + ' ' + name) };
-}
-
-/* PDF: собираем строки по координатам текста; столбцы «Приход/Расход» определяем по заголовку */
-const AMT_RE = /[+\-−–]?\s?\d{1,3}(?:[   ]\d{3})+[.,]\d{2}(?!\d)|[+\-−–]?\s?\d+[.,]\d{2}(?!\d)/g;
-const DATE_TOK = /\d{1,2}[.\/]\d{1,2}[.\/]\d{2,4}/g, TIME_TOK = /\b\d{1,2}:\d{2}(:\d{2})?\b/g;
-async function parsePdfFile(buf, name){
-  await needPDF();
-  const doc = await pdfjsLib.getDocument({ data: buf }).promise;
-  const lines = [];
-  for (let p = 1; p <= doc.numPages; p++) {
-    const page = await doc.getPage(p), tc = await page.getTextContent();
-    const its = tc.items.filter(i => i.str && i.str.trim()).map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width }));
-    its.sort((a, b) => b.y - a.y || a.x - b.x);
-    let cur = null;
-    its.forEach(i => { if (cur && Math.abs(cur.y - i.y) <= 3) cur.items.push(i); else { cur = { y: i.y, items: [i], page: p }; lines.push(cur); } });
-  }
-  lines.forEach(l => { l.items.sort((a, b) => a.x - b.x); l.text = l.items.map(i => i.s.trim()).join(' ').replace(/\s+/g, ' '); });
-  const all = lines.map(l => l.text).join('\n');
-  if (all.replace(/\s/g, '').length < 40) throw new Error('В PDF нет текста (похоже, это скан). Скачайте выписку из приложения банка в PDF или Excel.');
-  let cols = null;
-  const rows = [];
-  let last = null;
-  lines.forEach(l => {
-    const lt = l.text.toLowerCase();
-    if (/приход|зачислен|кредит/.test(lt) && /расход|списан|дебет/.test(lt)) {
-      const c = {}; l.items.forEach(i => { const x = i.s.toLowerCase(); const cx = i.x + i.w / 2;
-        if (/приход|зачислен|кредит/.test(x)) c.inc = cx; else if (/расход|списан|дебет/.test(x)) c.exp = cx; else if (/остаток|баланс/.test(x)) c.bal = cx; });
-      if (c.inc != null && c.exp != null) cols = c;
-      return;
-    }
-    const d = parseDate(l.text.match(DATE_TOK) ? l.text.match(DATE_TOK)[0] : '');
-    const clean = l.items.map(i => ({ ...i, s: i.s.replace(DATE_TOK, ' ').replace(TIME_TOK, ' ') }));
-    const amts = [];
-    clean.forEach(i => { const m = i.s.match(AMT_RE); if (m) m.forEach(a => amts.push({ raw: a, v: parseAmt(a), cx: i.x + i.w / 2 })); });
-    if (d && amts.length) {
-      let pick = null, t = null;
-      if (cols) {
-        const near = amts.map(a => { const cand = [['i', cols.inc], ['e', cols.exp], ['b', cols.bal]].filter(z => z[1] != null); cand.sort((u, v) => Math.abs(u[1] - a.cx) - Math.abs(v[1] - a.cx)); return { a, k: cand[0][0], dist: Math.abs(cand[0][1] - a.cx) }; });
-        const hit = near.find(n => n.k !== 'b' && n.dist < 60);
-        if (hit) { pick = hit.a; t = hit.k; }
-      }
-      if (!pick) pick = amts[0];
-      const explicit = /^\+/.test(pick.raw.trim()) ? 'i' : /^[-−–]/.test(pick.raw.trim()) ? 'e' : null;
-      let desc = clean.map(i => i.s).join(' ').replace(AMT_RE, ' ').replace(/\b\d{6,}\b/g, ' ').replace(/(₽|руб\.?|RUB)/ig, ' ').replace(/[•·|]+/g, ' ').replace(/\s+/g, ' ').trim();
-      if (!t) t = explicit || (INC_WORDS.test(desc) ? 'i' : 'e');
-      last = { d, a: Math.round(Math.abs(pick.v) * 100) / 100, t, desc, bc: '', y: l.y, page: l.page };
-      if (last.a > 0) rows.push(last); else last = null;
-    } else if (last && !d && !amts.length && last.page === l.page && last.y - l.y < 22 && !/страниц|выписк|итого|остаток|всего|баланс|сформирован|продолжение/i.test(l.text) && l.text.length < 90 && !last.more) {
-      last.desc = (last.desc + ' ' + l.text).trim(); last.more = 1; last.y = l.y;
-    } else last = null;
-  });
-  if (!rows.length) throw new Error('Не удалось найти операции в PDF. Попробуйте выписку в Excel или CSV.');
-  return { rows, bank: detectBank(all.slice(0, 4000) + ' ' + name) };
-}
-
-/* Окно предпросмотра */
-let IM = null;
-function imAccounts(){ return data.accounts.filter(a => !a.addr); }
-function imShowError(msg){
-  IM = { error: true };
-  $('imTitle').textContent = 'Импорт выписки';
-  $('imInfo').textContent = msg;
-  ['imAcc', 'imStats', 'imBody'].forEach(i => $(i).innerHTML = '');
-  $('imKeep').style.display = 'none'; $('imOk').classList.add('hide'); $('imCancel').textContent = 'Закрыть';
-  $('imModal').classList.add('show');
-}
-function imOpen(res, name){
-  const accs = imAccounts();
-  if (!accs.length) return imShowError('Сначала добавьте обычный счёт (банк), на который попадут операции.');
-  let acc = accs.find(a => res.bank && STMT_BANKS.find(b => b[0] === res.bank[0])[1].test(a.name)) || accs.find(a => a.id === curAc) || accs[0];
-  IM = { rows: res.rows.map(r => ({ ...r, on: true, dup: false, c: guessCat(r.desc, r.bc, r.t) })), acc: acc.id, keep: true, bank: res.bank, name, done: false };
-  $('imKeep').style.display = ''; $('imOk').classList.remove('hide'); $('imCancel').textContent = 'Отмена';
-  imMarkDups(); imRender(); $('imModal').classList.add('show');
-}
-function imMarkDups(){
-  const have = {};
-  data.tx.forEach(t => { if (acOf(t) === IM.acc) { const k = t.d + t.t + t.a.toFixed(2); have[k] = (have[k] || 0) + 1; } });
-  IM.rows.forEach(r => { const k = r.d + r.t + r.a.toFixed(2); if (have[k] > 0) { have[k]--; r.dup = true; r.on = false; } else if (r.dup) { r.dup = false; r.on = true; } });
-}
-const imMoney = v => fmt(v);
-function imRender(){
-  const accs = imAccounts();
-  $('imTitle').textContent = 'Импорт выписки';
-  const ds = IM.rows.map(r => r.d).sort();
-  $('imInfo').textContent = (IM.bank ? 'Похоже на выписку: ' + IM.bank[0] + '. ' : '') + IM.name + ' · ' + IM.rows.length + ' опер., ' + ds[0].split('-').reverse().join('.') + ' – ' + ds[ds.length - 1].split('-').reverse().join('.');
-  $('imAcc').innerHTML = accs.length > 1 ? accs.map(a => { const c = accColor(a), on = a.id === IM.acc; return `<button class="chip" data-aid="${a.id}" style="${on ? 'background:' + c + ';color:' + textOn(c) : 'box-shadow:inset 0 0 0 2px ' + c}">${esc(a.name)}</button>`; }).join('') : '';
-  $('imBody').innerHTML = IM.rows.map((r, i) => `<div class="imrow${r.on ? '' : ' off'}" data-i="${i}"><button class="imck${r.on ? ' on' : ''}" aria-label="Добавить">✓</button><div class="imm"><div class="imd">${r.d.split('-').reverse().slice(0, 2).join('.')} · ${esc(r.desc || '—')}${r.dup ? ' <span class="imtag">· уже есть</span>' : ''}</div><input class="imcat" value="${esc(r.c)}" aria-label="Категория"></div><button class="imamt ${r.t === 'i' ? 'inc' : 'exp'}" aria-label="Сменить доход/расход">${r.t === 'i' ? '+' : '−'}${imMoney(r.a)}</button></div>`).join('');
-  imSummary();
-}
-function imSummary(){
-  const sel = IM.rows.filter(r => r.on), acc = accById(IM.acc);
-  const inc = sel.filter(r => r.t === 'i').reduce((s, r) => s + r.a, 0), exp = sel.filter(r => r.t === 'e').reduce((s, r) => s + r.a, 0);
-  const dups = IM.rows.filter(r => r.dup).length;
-  const cats = {}; sel.filter(r => r.t === 'e').forEach(r => cats[r.c] = (cats[r.c] || 0) + r.a);
-  const top = Object.entries(cats).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const affect = sel.filter(r => acc && r.d.slice(0, 7) >= acc.k);
-  const net = affect.reduce((s, r) => s + (r.t === 'i' ? r.a : -r.a), 0);
-  const L = (a, b, cls) => `<div class="line"><span>${a}</span><b class="${cls || ''}">${b}</b></div>`;
-  $('imStats').innerHTML = L('Выбрано операций', sel.length + ' из ' + IM.rows.length) + L('Доходы', imMoney(inc), 'inc') + L('Расходы', imMoney(exp), 'exp') + L('Итог за период', (inc - exp < 0 ? '−' : '+') + imMoney(Math.abs(inc - exp)))
-    + (dups ? L('Дубли (уже в истории)', dups + ' шт., пропущены') : '')
-    + (top.length ? '<div class="line"><span>Больше всего</span><b style="text-align:right;font-weight:600">' + top.map(t => esc(t[0]) + ' ' + imMoney(t[1])).join('<br>') + '</b></div>' : '');
-  $('imKeep').textContent = IM.keep ? 'Баланс счёта не меняется (только история)' : 'Баланс счёта изменится на ' + (net < 0 ? '−' : '+') + imMoney(Math.abs(net));
-  $('imKeep').classList.toggle('on', IM.keep);
-  $('imOk').textContent = 'Добавить ' + sel.length;
-  $('imOk').disabled = !sel.length;
-}
-$('imAcc').onclick = e => { const b = e.target.closest('.chip'); if (b && IM) { IM.acc = +b.dataset.aid; imMarkDups(); imRender(); } };
-$('imKeep').onclick = () => { IM.keep = !IM.keep; imSummary(); };
-$('imBody').onclick = e => {
-  const row = e.target.closest('.imrow'); if (!row || !IM) return;
-  const r = IM.rows[+row.dataset.i];
-  if (e.target.closest('.imck')) { r.on = !r.on; row.classList.toggle('off', !r.on); row.querySelector('.imck').classList.toggle('on', r.on); imSummary(); }
-  else if (e.target.closest('.imamt')) { r.t = r.t === 'i' ? 'e' : 'i'; imMarkDups(); imRender(); }
-};
-$('imBody').oninput = e => { if (e.target.classList.contains('imcat')) { const row = e.target.closest('.imrow'); IM.rows[+row.dataset.i].c = e.target.value; imSummary(); } };
-$('imCancel').onclick = () => { $('imModal').classList.remove('show'); IM = null; };
-$('imOk').onclick = () => {
-  if (!IM || IM.error) return;
-  const acc = accById(IM.acc), sel = IM.rows.filter(r => r.on); if (!acc || !sel.length) return;
-  const now = Date.now();
-  sel.forEach((r, i) => {
-    const c = (r.c || '').trim() || (r.t === 'i' ? 'Поступления' : 'Прочее');
-    data.tx.push({ id: now + i, t: r.t, a: r.a, c, d: r.d, ac: acc.id });
-    const k = merchKey(r.desc); if (k) data.catMap[k] = c;
-  });
-  if (IM.keep) { // чтобы баланс остался прежним, сдвигаем стартовую сумму счёта на эффект импортированных операций
-    const net = sel.filter(r => r.d.slice(0, 7) >= acc.k).reduce((s, r) => s + (r.t === 'i' ? r.a : -r.a), 0);
-    acc.a = Math.round((acc.a - net) * 100) / 100;
-  }
-  const n = sel.length; save(); render();
-  IM = { error: true };
-  $('imInfo').textContent = 'Готово: добавлено ' + n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'запись' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? 'записи' : 'записей') + ' на счёт «' + acc.name + '».';
-  ['imAcc', 'imStats', 'imBody'].forEach(i => $(i).innerHTML = ''); $('imKeep').style.display = 'none'; $('imOk').classList.add('hide'); $('imCancel').textContent = 'Закрыть';
-};
-$('impBtn').onclick = () => $('impFile').click();
-$('impFile').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try {
-    const buf = await f.arrayBuffer();
-    const res = (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') ? await parsePdfFile(buf, f.name) : await parseSheetFile(buf, f.name);
-    imOpen(res, f.name);
-  } catch (err) {
-    imShowError(err && err.message === 'LIB' ? 'Не удалось загрузить модуль чтения файлов. Проверьте интернет и попробуйте ещё раз.' : (err && err.message) || 'Не удалось прочитать файл.');
-  }
-};
-
 /* ---------- Навигация ---------- */
 const VIEWS = ['home', 'hist', 'stat', 'debt', 'trade'];
 let curView = 'home';
@@ -1483,10 +1039,10 @@ $('from').value = iso(new Date(new Date().getFullYear(), new Date().getMonth(), 
 $('to').value = today();
 $('trDate').value = today();
 trMonthRange(trMonth);
-load(() => { render(); checkOpening(); refreshWallets(); });
+load(() => { render(); checkOpening(); });
 // Подтягиваем изменения, сделанные с другого устройства, когда приложение снова открывают
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { if (cloud) load(() => { render(); checkOpening(); refreshWallets(); }); else refreshWallets(); }
+  if (!document.hidden && cloud) load(() => { render(); checkOpening(); });
 });
 </script>
 </body>
