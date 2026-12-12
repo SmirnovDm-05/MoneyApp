@@ -139,6 +139,14 @@ section.inL{animation:inL .22s ease-out}
 .seg{padding:4px}
 .seg button{font-weight:700}
 .chip{font-weight:600}
+.chip.on{background:var(--text);color:var(--card)}
+#accList .item{padding-right:16px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.sw{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.sw button{width:34px;height:34px;border-radius:50%;border:0;padding:0}
+.sw button.on{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--text)}
+.hero .link.add{text-decoration:none;font-weight:700;margin-top:12px}
+.sheet .chips{margin:0 0 10px}
 .main{font-weight:800;padding:18px}
 .fields input[inputmode=decimal]{font-weight:800}
 .item{padding-left:12px}
@@ -164,8 +172,9 @@ nav button.on span{display:inline}
   <div class="hero">
    <div class="cap" id="mname"></div>
    <div class="bal" id="bal"></div>
-   <button class="link" id="editOpen"></button>
+   <button class="link add" id="editOpen">+ Добавить счёт</button>
   </div>
+  <div class="group" id="accList"></div>
   <div class="tiles">
    <div class="tile"><span>Доходы</span><b class="inc" id="sInc"></b></div>
    <div class="tile"><span>Расходы</span><b class="exp" id="sExp"></b></div>
@@ -177,6 +186,7 @@ nav button.on span{display:inline}
   <div class="head">Новая запись</div>
   <div class="seg" id="type"><button class="e on" data-t="e">Расход</button><button class="i" data-t="i">Доход</button></div>
   <div class="group fields">
+   <div class="chips" id="acChips"></div>
    <input id="amt" type="text" inputmode="decimal" placeholder="Сумма, ₽">
    <input id="cat" placeholder="Категория, например: кафе" autocomplete="off">
    <div class="chips" id="chips"></div>
@@ -310,13 +320,16 @@ nav button.on span{display:inline}
 <div class="modal" id="modal"><div class="sheet">
  <h2 style="margin:0" id="mTitle"></h2>
  <p id="mText"></p>
+ <input id="openName" placeholder="Название, например: Сбербанк" autocomplete="off">
+ <div class="sw" id="openColors"></div>
  <input id="openAmt" type="text" inputmode="decimal" placeholder="Баланс, ₽">
- <div class="acts"><button class="sec hide" id="openCancel">Отмена</button><button class="main" id="openSave">Сохранить</button></div>
+ <div class="acts"><button class="sec danger hide" id="openDel">Удалить</button><button class="sec hide" id="openCancel">Отмена</button><button class="main" id="openSave">Сохранить</button></div>
 </div></div>
 
 <div class="modal" id="editModal"><div class="sheet">
  <h2 style="margin:0 0 12px">Редактировать запись</h2>
  <div class="seg" id="eType"><button class="e" data-t="e">Расход</button><button class="i" data-t="i">Доход</button></div>
+ <div class="chips" id="eAcChips"></div>
  <input id="eAmt" type="text" inputmode="decimal" placeholder="Сумма, ₽">
  <input id="eCat" placeholder="Категория" autocomplete="off">
  <input id="eDate" type="date">
@@ -406,7 +419,7 @@ const av = name => {
 };
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-let data = { tx: [], open: {}, debts: [], trades: [], tflows: [], tr: { start: null, ops: [] } };
+let data = { tx: [], open: {}, debts: [], trades: [], tflows: [], tr: { start: null, ops: [] }, accounts: [] };
 let type = 'e';
 
 /* ---------- Хранилище: Telegram CloudStorage (синхронизация между устройствами), запасной вариант localStorage ----------
@@ -421,11 +434,14 @@ function parseData(raw){
   if (!data.trades) data.trades = [];
   if (!data.tflows) data.tflows = [];
   if (!data.tr || !Array.isArray(data.tr.ops)) data.tr = { start: null, ops: [] };
+  if (!Array.isArray(data.accounts)) data.accounts = [];
   // раньше баланс вводили каждый месяц; теперь он считается сам от самого первого введённого
   if (!data.start) {
     const ks = Object.keys(data.open || {}).sort();
     if (ks.length) data.start = { k: ks[0], a: data.open[ks[0]] };
   }
+  // раньше счёт был один: переносим стартовый баланс в первый счёт «Основной»
+  if (!data.accounts.length && data.start) data.accounts.push({ id: 1, name: 'Основной', a: data.start.a, k: data.start.k });
 }
 function load(cb){
   if (!cloud) {
@@ -484,20 +500,24 @@ function sums(list){
   return { i, e };
 }
 function monthTx(k){ return data.tx.filter(t => mkey(t.d) === k); }
-// Баланс на начало месяца k: стартовая сумма + все доходы − все расходы за прошлые месяцы
-function openingAt(k){
-  const st = data.start;
-  if (!st || k < st.k) return null;
-  let bal = st.a;
-  data.tx.forEach(t => { const m = mkey(t.d); if (m >= st.k && m < k) bal += t.t === 'i' ? t.a : -t.a; });
+/* ---------- Счета: у каждого свой стартовый баланс (a) с месяца k; записи без счёта относятся к первому счёту ---------- */
+const acOf = t => (data.accounts.find(a => a.id === t.ac) || data.accounts[0] || {}).id;
+const acName = id => { const a = data.accounts.find(x => x.id === id); return a ? a.name : ''; };
+// баланс счёта на начало месяца k (incl=false) или на конец (incl=true)
+function accBal(acc, k, incl){
+  if (k < acc.k) return null;
+  let bal = acc.a;
+  data.tx.forEach(t => { if (acOf(t) !== acc.id) return; const m = mkey(t.d); if (m >= acc.k && (incl ? m <= k : m < k)) bal += t.t === 'i' ? t.a : -t.a; });
   return bal;
 }
-function balanceAt(k){
-  const o = openingAt(k);
-  if (o == null) return null;
-  const s = sums(monthTx(k));
-  return o + s.i - s.e;
+function totalAt(k, incl){
+  let sum = 0, any = false;
+  data.accounts.forEach(a => { const b = accBal(a, k, incl); if (b != null) { sum += b; any = true; } });
+  return any ? sum : null;
 }
+const openingAt = k => totalAt(k, false);
+const balanceAt = k => totalAt(k, true);
+const firstKey = () => data.accounts.length ? data.accounts.map(a => a.k).sort()[0] : null;
 function nextKey(k){
   let [y,m] = k.split('-').map(Number);
   m++; if (m === 13) { m = 1; y++; }
@@ -509,28 +529,57 @@ function prevKey(k){
   return y+'-'+pad(m);
 }
 
-/* ---------- Стартовый баланс (вводится один раз) ---------- */
-function showStart(canCancel){
-  $('mTitle').textContent = 'Стартовый баланс';
-  if (data.start) {
-    const [y, m] = data.start.k.split('-').map(Number);
-    $('mText').textContent = 'Сколько денег было на 1-е число (' + MONTHS[m-1].toLowerCase() + ' ' + y + '). От этой суммы считается баланс всех месяцев.';
-  } else {
-    $('mText').textContent = 'Сколько денег у вас сейчас? Это нужно ввести один раз: дальше остаток каждого месяца переходит в следующий сам.';
-  }
-  $('openAmt').value = data.start ? data.start.a : '';
+/* ---------- Счета (добавление, редактирование, удаление) ---------- */
+const SWATCH = ['#21A038','#EF3124','#FFDD2D','#2B5CE6','#8A3FFC','#FF8A1F','#14B8C4','#E0527E','#6B7280'];
+const BANKS = [[/сбер/i,'#21A038'],[/альфа/i,'#EF3124'],[/тинь|т-банк|t-bank/i,'#FFDD2D'],[/втб/i,'#2B5CE6'],[/райф/i,'#FFDD2D'],[/газпром/i,'#2B5CE6'],[/нал|кошел/i,'#6B7280']];
+const textOn = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299*r + 0.587*g + 0.114*b) > 170 ? '#141414' : '#fff'; };
+const accColor = a => a.color || SWATCH[Math.max(0, data.accounts.indexOf(a)) % SWATCH.length];
+const accById = id => data.accounts.find(x => x.id === id);
+let accColorSel = SWATCH[0], colorTouched = false;
+function renderSwatches(){ $('openColors').innerHTML = SWATCH.map(c => `<button data-c="${c}" style="background:${c}" class="${c === accColorSel ? 'on' : ''}" aria-label="Цвет"></button>`).join(''); }
+$('openColors').onclick = e => { const b = e.target.closest('button'); if (b) { accColorSel = b.dataset.c; colorTouched = true; renderSwatches(); } };
+$('openName').oninput = () => { if (colorTouched) return; const h = BANKS.find(x => x[0].test($('openName').value)); if (h) { accColorSel = h[1]; renderSwatches(); } };
+let accEditId = null, curAc = null;
+function showAcc(id, canCancel){
+  accEditId = id;
+  const a = id ? data.accounts.find(x => x.id === id) : null;
+  $('mTitle').textContent = a ? 'Счёт' : (data.accounts.length ? 'Новый счёт' : 'Первый счёт');
+  $('mText').textContent = a
+    ? 'Название и сумма на 1-е число месяца, с которого счёт ведётся (' + MONTHS[+a.k.split('-')[1] - 1].toLowerCase() + ' ' + a.k.split('-')[0] + ').'
+    : 'Укажите банк и сколько денег на счёте сейчас. Вводится один раз, дальше остаток переходит из месяца в месяц сам.';
+  $('openName').value = a ? a.name : '';
+  colorTouched = !!(a && a.color);
+  accColorSel = a ? accColor(a) : SWATCH[data.accounts.length % SWATCH.length];
+  renderSwatches();
+  $('openAmt').value = a ? a.a : '';
   $('openCancel').classList.toggle('hide', !canCancel);
+  $('openDel').classList.toggle('hide', !a || data.accounts.length < 2);
   $('modal').classList.add('show');
 }
-function checkOpening(){ if (!data.start) showStart(false); }
+function checkOpening(){ if (!data.accounts.length) showAcc(null, false); }
 $('openCancel').onclick = () => $('modal').classList.remove('show');
 $('openSave').onclick = () => {
   const v = num($('openAmt').value);
   if (isNaN(v)) { $('openAmt').focus(); return; }
-  data.start = { k: data.start ? data.start.k : mkey(today()), a: v };
+  const name = $('openName').value.trim() || 'Счёт ' + (data.accounts.length + 1);
+  const a = accEditId && data.accounts.find(x => x.id === accEditId);
+  if (a) { a.name = name; a.a = v; a.color = accColorSel; }
+  else { const n = { id: Date.now(), name, a: v, k: mkey(today()), color: accColorSel }; data.accounts.push(n); curAc = n.id; }
   save(); $('modal').classList.remove('show'); render();
 };
-$('editOpen').onclick = () => showStart(true);
+$('openDel').onclick = () => {
+  const id = accEditId;
+  if (data.tx.some(t => acOf(t) === id)) { $('mText').textContent = 'Нельзя удалить: у счёта есть записи. Сначала удалите их или перенесите на другой счёт.'; return; }
+  $('modal').classList.remove('show');
+  askDelete(() => { data.accounts = data.accounts.filter(x => x.id !== id); if (curAc === id) curAc = null; save(); render(); }, 'Удалить счёт?');
+};
+$('editOpen').onclick = () => showAcc(null, true);
+$('accList').onclick = e => { const r = e.target.closest('.item'); if (r) showAcc(+r.dataset.aid, true); };
+function accChips(box, sel){
+  box.innerHTML = data.accounts.length > 1 ? data.accounts.map(a => { const c = accColor(a), on = a.id === sel; return `<button class="chip" data-aid="${a.id}" style="${on ? 'background:' + c + ';color:' + textOn(c) : 'box-shadow:inset 0 0 0 2px ' + c}">${esc(a.name)}</button>`; }).join('') : '';
+}
+$('acChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { curAc = +b.dataset.aid; accChips($('acChips'), curAc); } };
+$('eAcChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { editAc = +b.dataset.aid; accChips($('eAcChips'), editAc); } };
 
 /* ---------- Добавление записи ---------- */
 $('type').onclick = e => {
@@ -545,7 +594,9 @@ $('save').onclick = () => {
   if (!(a > 0)) { $('amt').focus(); return; }
   if (!c) { $('cat').focus(); return; }
   const d = $('date').value || today();
-  data.tx.push({ id: Date.now(), t: type, a, c, d });
+  if (!data.accounts.length) return;
+  if (!data.accounts.some(x => x.id === curAc)) curAc = data.accounts[0].id;
+  data.tx.push({ id: Date.now(), t: type, a, c, d, ac: curAc });
   save();
   $('amt').value = ''; $('cat').value = ''; $('date').value = today();
   if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
@@ -562,7 +613,7 @@ $('chips').onclick = e => { if (e.target.classList.contains('chip')) $('cat').va
 /* ---------- Списки ---------- */
 function itemHTML(t){
   const sign = t.t === 'i' ? '+' : '−';
-  return `<div class="item" data-id="${t.id}">${av(t.c)}<div class="n">${esc(t.c)}<span>${t.d.split('-').reverse().join('.')}</span></div>
+  return `<div class="item" data-id="${t.id}">${av(t.c)}<div class="n">${esc(t.c)}<span>${t.d.split('-').reverse().join('.')}${data.accounts.length > 1 ? ' · <i class="dot" style="background:' + accColor(accById(acOf(t)) || {}) + '"></i>' + esc(acName(acOf(t))) : ''}</span></div>
   <div class="a ${t.t === 'i' ? 'inc' : 'exp'}">${sign}${fmt(t.a)}</div>
   <button class="del" data-id="${t.id}" aria-label="Удалить">×</button></div>`;
 }
@@ -591,7 +642,7 @@ $('recent').onclick = listClick;
 $('hlist').onclick = listClick;
 
 /* ---------- Редактирование ---------- */
-let editId = null, editType = 'e';
+let editId = null, editType = 'e', editAc = null;
 function setEditType(t){
   editType = t;
   [...$('eType').children].forEach(b => b.classList.toggle('on', b.dataset.t === t));
@@ -600,6 +651,7 @@ function openEdit(id){
   const t = data.tx.find(x => x.id === id); if (!t) return;
   editId = id;
   setEditType(t.t);
+  editAc = acOf(t); accChips($('eAcChips'), editAc);
   $('eAmt').value = t.a; $('eCat').value = t.c; $('eDate').value = t.d;
   $('editModal').classList.add('show');
 }
@@ -612,7 +664,7 @@ $('eSave').onclick = () => {
   if (!(a > 0)) { $('eAmt').focus(); return; }
   if (!c) { $('eCat').focus(); return; }
   const t = data.tx.find(x => x.id === editId); if (!t) return closeEdit();
-  t.t = editType; t.a = a; t.c = c; t.d = $('eDate').value || t.d;
+  t.t = editType; t.a = a; t.c = c; if (editAc) t.ac = editAc; t.d = $('eDate').value || t.d;
   save(); closeEdit(); render();
 };
 $('eDel').onclick = () => {
@@ -625,7 +677,10 @@ function renderHome(){
   $('mname').textContent = 'Баланс, ' + MONTHS[m-1].toLowerCase() + ' ' + y;
   const b = balanceAt(k);
   $('bal').textContent = b == null ? '—' : fmt(b);
-  $('editOpen').textContent = data.start ? 'Стартовый баланс: ' + fmt(data.start.a) + ' · изменить' : 'Указать стартовый баланс';
+  const ak = mkey(today());
+  $('accList').innerHTML = data.accounts.map(a => { const v = accBal(a, ak, true); return `<div class="item" data-aid="${a.id}"><i class="av" style="background:${accColor(a)};color:${textOn(accColor(a))}">${esc(a.name.trim().charAt(0).toUpperCase())}</i><div class="n">${esc(a.name)}</div><div class="a ${v < 0 ? 'exp' : ''}">${v == null ? '—' : (v < 0 ? '−' : '') + fmt(Math.abs(v))}</div></div>`; }).join('');
+  if (!data.accounts.some(x => x.id === curAc) && data.accounts.length) curAc = data.accounts[0].id;
+  accChips($('acChips'), curAc);
   const s = sums(monthTx(k));
   $('sInc').textContent = fmt(s.i); $('sExp').textContent = fmt(s.e); setProf('sProf', s.i - s.e);
   const last = [...data.tx].sort((a,b) => b.d.localeCompare(a.d) || b.id - a.id).slice(0,5);
@@ -672,7 +727,7 @@ function renderStat(){
   const net = bl == null ? null : bl - dt;
   $('stNet').textContent = net == null ? '—' : (net < 0 ? '−' : '') + fmt(Math.abs(net));
   $('stNet').className = net != null && net < 0 ? 'exp' : '';
-  const keys = [...new Set([...data.tx.map(t => mkey(t.d)), ...(data.start ? [data.start.k] : []), mkey(today())])].sort().reverse();
+  const keys = [...new Set([...data.tx.map(t => mkey(t.d)), ...(firstKey() ? [firstKey()] : []), mkey(today())])].sort().reverse();
   $('months').innerHTML = keys.map(k => {
     const [y,m] = k.split('-').map(Number), s = sums(monthTx(k)), b = balanceAt(k);
     const p = s.i - s.e;
