@@ -517,9 +517,8 @@ function parseData(raw){
   if (!Array.isArray(data.rec)) data.rec = [];
   if (!Array.isArray(data.goals)) data.goals = [];
   data.accounts.forEach(a => {
-    if (a.ton && !a.addr) { a.addr = a.ton; a.coin = 'TON'; }
-    delete a.ton;
-    if (a.live && a.live.ton != null && a.live.amt == null) a.live.amt = a.live.ton;
+    // монета TON больше не поддерживается: такой счёт становится обычным
+    if (a.ton || a.coin === 'TON') { delete a.ton; delete a.addr; delete a.coin; delete a.live; }
   });
   // раньше баланс вводили каждый месяц; теперь он считается сам от самого первого введённого
   if (!data.start) {
@@ -623,7 +622,7 @@ function prevKey(k){
 
 /* ---------- Счета (добавление, редактирование, удаление) ---------- */
 const SWATCH = ['#21A038','#EF3124','#FFDD2D','#2B5CE6','#8A3FFC','#FF8A1F','#14B8C4','#E0527E','#2AABEE','#6B7280'];
-const BANKS = [[/сбер/i,'#21A038'],[/альфа/i,'#EF3124'],[/тинь|т-банк|t-bank/i,'#FFDD2D'],[/втб/i,'#2B5CE6'],[/райф/i,'#FFDD2D'],[/газпром/i,'#2B5CE6'],[/кошел|wallet|ton/i,'#2AABEE'],[/нал/i,'#6B7280']];
+const BANKS = [[/сбер/i,'#21A038'],[/альфа/i,'#EF3124'],[/тинь|т-банк|t-bank/i,'#FFDD2D'],[/втб/i,'#2B5CE6'],[/райф/i,'#FFDD2D'],[/газпром/i,'#2B5CE6'],[/кошел|wallet/i,'#2AABEE'],[/нал/i,'#6B7280']];
 const textOn = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299*r + 0.587*g + 0.114*b) > 170 ? '#141414' : '#fff'; };
 const accColor = a => a.color || SWATCH[Math.max(0, data.accounts.indexOf(a)) % SWATCH.length];
 const accById = id => data.accounts.find(x => x.id === id);
@@ -633,10 +632,9 @@ $('openColors').onclick = e => { const b = e.target.closest('button'); if (b) { 
 $('openName').oninput = () => { if (colorTouched) return; const h = BANKS.find(x => x[0].test($('openName').value)); if (h) { accColorSel = h[1]; renderSwatches(); } };
 /* Криптосчета: баланс читается по публичному адресу из блокчейна, курс к ₽ — coingecko */
 const COINS = {
-  TON:      { label: 'TON',        sym: 'TON',  id: 'the-open-network', dec: 3, re: /^[A-Za-z0-9_:\-]{40,70}$/, ph: 'TON-адрес кошелька' },
   'USDT-TON': { label: 'USDT · TON', sym: 'USDT', id: 'tether', dec: 2, re: /^[A-Za-z0-9_:\-]{40,70}$/, ph: 'TON-адрес кошелька (USDT в сети TON)' }
 };
-const fmtCoin = (c, n) => n.toLocaleString('ru-RU', { maximumFractionDigits: (COINS[c] || COINS.TON).dec }) + ' ' + (COINS[c] || COINS.TON).sym;
+const fmtCoin = (c, n) => n.toLocaleString('ru-RU', { maximumFractionDigits: (COINS[c] || COINS['USDT-TON']).dec }) + ' ' + (COINS[c] || COINS['USDT-TON']).sym;
 const USDT_TON = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
 const jget = async u => { const r = await fetch(u); if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; } return r.json(); };
 async function coinAmount(a){
@@ -645,9 +643,7 @@ async function coinAmount(a){
     try { const j = await jget('https://tonapi.io/v2/accounts/' + addr + '/jettons/' + USDT_TON); return Number(j.balance) / 1e6; }
     catch (e) { if (e.status === 404) return 0; throw e; }
   }
-  const j = await jget('https://toncenter.com/api/v2/getAddressBalance?address=' + addr);
-  if (!j.ok) throw 0;
-  return Number(j.result) / 1e9;
+  throw 0;
 }
 let walErr = false, walBusy = false, walAt = 0;
 async function refreshWallets(force){
@@ -656,12 +652,12 @@ async function refreshWallets(force){
   if (!force && Date.now() - walAt < 60000) return;
   walBusy = true; walAt = Date.now(); walErr = false;
   try {
-    const ids = [...new Set(list.map(a => (COINS[a.coin] || COINS.TON).id))];
+    const ids = [...new Set(list.map(a => (COINS[a.coin] || COINS['USDT-TON']).id))];
     const rates = await jget('https://api.coingecko.com/api/v3/simple/price?ids=' + ids.join(',') + '&vs_currencies=rub');
     let changed = false;
     for (const a of list) {
       try {
-        const amt = await coinAmount(a), rate = rates[(COINS[a.coin] || COINS.TON).id].rub;
+        const amt = await coinAmount(a), rate = rates[(COINS[a.coin] || COINS['USDT-TON']).id].rub;
         if (!(rate > 0)) throw 0;
         a.live = { amt, rub: Math.round(amt * rate * 100) / 100, t: Date.now() }; changed = true;
       } catch (e) { walErr = true; }
@@ -690,7 +686,7 @@ function showAcc(id, canCancel){
   accColorSel = a ? accColor(a) : SWATCH[data.accounts.length % SWATCH.length];
   renderSwatches();
   $('openTon').value = a && a.addr ? a.addr : '';
-  accCoin = a && a.addr ? (a.coin || 'TON') : '';
+  accCoin = a && a.addr ? (a.coin || 'USDT-TON') : '';
   renderCoins();
   $('openAmt').value = a ? a.a : '';
   $('openCancel').classList.toggle('hide', !canCancel);
